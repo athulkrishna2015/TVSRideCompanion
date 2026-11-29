@@ -41,11 +41,11 @@ class FirstLaunchDefaultsTest {
 
     @Test
     fun `the default Ntorq model is the model a fresh scan preselects`() {
-        // ScanScreen uses the remembered last model if present, else NTORQ.
+        // ScanScreen uses the remembered last model if present, else the default Ntorq 125.
         // For a fresh install there is no remembered value, so this must remain
         // the exact default rather than UNKNOWN from the advertised TVSBT name.
-        assertEquals(VehicleModel.NTORQ, VehicleModel.NTORQ)
-        assertNotEquals(VehicleModel.UNKNOWN, VehicleModel.NTORQ)
+        assertEquals(VehicleModel.NTORQ_125_RACE, VehicleModel.DEFAULT_MODEL)
+        assertNotEquals(VehicleModel.UNKNOWN, VehicleModel.DEFAULT_MODEL)
     }
 
     @Test
@@ -58,8 +58,8 @@ class FirstLaunchDefaultsTest {
 
     @Test
     fun `the default model is an Ntorq, not UNKNOWN`() {
-        assertNotEquals(VehicleModel.UNKNOWN, VehicleModel.NTORQ)
-        assertEquals("NTORQ", VehicleModel.NTORQ.name)
+        assertNotEquals(VehicleModel.UNKNOWN, VehicleModel.DEFAULT_MODEL)
+        assertEquals("NTORQ_125_RACE", VehicleModel.DEFAULT_MODEL.name)
     }
 
     @Test

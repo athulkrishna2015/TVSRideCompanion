@@ -182,7 +182,11 @@ class ScooterScanner(private val context: Context) {
         }.getOrNull()
 
         if (scanner == null) {
+            found.clear()
             _state.value = _state.value.copy(
+                scanning = false,
+                devices = emptyList(),
+                onlySmartXonnect = onlySmartXonnect,
                 error = "Bluetooth is off. Turn it on and scan again.",
             )
             return
@@ -217,8 +221,10 @@ class ScooterScanner(private val context: Context) {
             }.isSuccess
 
         if (!ok) {
+            found.clear()
             _state.value = _state.value.copy(
                 scanning = false,
+                devices = emptyList(),
                 error = "Could not start scanning. Grant Bluetooth permission in " +
                     "More → Permissions and try again.",
             )
@@ -226,7 +232,7 @@ class ScooterScanner(private val context: Context) {
         }
         Log.i(TAG, "scanning, onlySmartXonnect=$onlySmartXonnect")
 
-        mainHandler.postDelayed({ stop(timeoutReached = true) }, timeoutMillis)
+        mainHandler.postDelayed(timeoutStop, timeoutMillis)
     }
 
     /**
@@ -252,12 +258,19 @@ class ScooterScanner(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun stop(timeoutReached: Boolean = false) {
-        mainHandler.removeCallbacksAndMessages(null)
-        if (!_state.value.scanning) return
+        mainHandler.removeCallbacks(timeoutStop)
+        if (!_state.value.scanning) {
+            publish()
+            return
+        }
         runCatching {
             bluetoothManager?.adapter?.bluetoothLeScanner?.stopScan(callback)
         }.onFailure { Log.w(TAG, "stopScan: ${it.message}") }
         _state.value = _state.value.copy(scanning = false)
+        // Prune devices whose last advertisement aged out even when the scan
+        // became quiet. Without a final publish, a result seen near scan start
+        // could remain visible indefinitely after timeout.
+        publish()
         if (timeoutReached) Log.i(TAG, "scan timed out")
     }
 
@@ -267,6 +280,7 @@ class ScooterScanner(private val context: Context) {
     }
 
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val timeoutStop = Runnable { stop(timeoutReached = true) }
 
     companion object {
         private const val TAG = "Scanner"
