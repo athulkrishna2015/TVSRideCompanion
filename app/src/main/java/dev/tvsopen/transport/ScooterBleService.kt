@@ -314,6 +314,13 @@ class ScooterBleService(private val context: Context) {
 
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            // Callbacks can arrive after close/reconnect. A late disconnect
+            // from the previous client must not mark the new link disconnected.
+            if (g !== gatt) {
+                Log.d(TAG, "ignoring connection callback from a closed client")
+                closeGatt(g)
+                return
+            }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     if (status != BluetoothGatt.GATT_SUCCESS) {
@@ -358,6 +365,10 @@ class ScooterBleService(private val context: Context) {
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) {
+                Log.d(TAG, "ignoring service callback from a closed client")
+                return
+            }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 Log.w(TAG, "service discovery failed (status=$status)")
                 discoveryStarted = false
@@ -392,6 +403,7 @@ class ScooterBleService(private val context: Context) {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
+            if (g !== gatt) return
             emit(BleFrame(BleFrame.Direction.INBOUND, value, System.currentTimeMillis()))
         }
 
@@ -401,12 +413,17 @@ class ScooterBleService(private val context: Context) {
             g: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
         ) {
+            if (g !== gatt) return
             @Suppress("DEPRECATION")
             val v = characteristic.value ?: return
             emit(BleFrame(BleFrame.Direction.INBOUND, v, System.currentTimeMillis()))
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            if (g !== gatt) {
+                Log.d(TAG, "ignoring MTU callback from a closed client")
+                return
+            }
             Log.i(TAG, "MTU=$mtu status=$status")
             // The MTU exchange is done, so discovery is safe now. Calling this
             // here rather than from onConnectionStateChange is what makes

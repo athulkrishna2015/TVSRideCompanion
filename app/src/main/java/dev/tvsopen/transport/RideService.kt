@@ -84,6 +84,8 @@ class RideService : android.app.Service() {
     private var reconnectAttempt = 0
     /** Set by [teardown] so a deliberate disconnect does not trigger a retry. */
     private var tearingDown = false
+    /** Suppresses the old-link disconnect retry while a deliberate switch runs. */
+    private var switchingConnection = false
     /**
      * Held while connected, released on disconnect and on teardown.
      *
@@ -229,6 +231,52 @@ class RideService : android.app.Service() {
      * SecurityException from `connectGatt` would otherwise kill the service.
      */
     fun connect(address: String, model: VehicleModel): Boolean {
+        // Presence callbacks and the activity's launch auto-connect may race or
+        // repeat while a link is already live. Replacing its linkJob would stop
+        // the existing collectors and keepalives before transport.connect
+        // refuses the duplicate GATT, leaving a connected but inert service.
+        val currentTransport = ble
+        val currentState = currentTransport?.state?.value
+        val linkActive = currentState == ConnectionState.CONNECTED ||
+            currentState == ConnectionState.CONNECTING
+        if (linkActive) {
+            if (lastAddress.equals(address, ignoreCase = true) && lastModel == model) {
+                Log.i(TAG, "connection to requested cluster already active; keeping it")
+                return true
+            }
+            if (switchingConnection) {
+                Log.i(TAG, "connection switch already in progress; ignoring duplicate request")
+                return true
+            }
+            // A different selection must close the old GATT before connectGatt
+            // can succeed. Previously the old collectors were cancelled first,
+            // but the transport rejected the new connection as already active.
+            linkJob?.cancel()
+            linkJob = null
+            bridge?.stopKeepalive()
+            bridge?.stopNavigation()
+            releaseWakeLock()
+            reconnectJob?.cancel()
+            reconnectJob = null
+            tearingDown = false
+            switchingConnection = true
+            lastModel = model
+            lastAddress = address
+            RidePrefs.load(this).updateLastConnection(address, model.name)
+            Session.onConnection(ConnectionState.CONNECTING, model, address)
+            notify("Switching to ${model.displayName}…")
+            scope.launch {
+                try {
+                    runCatching { currentTransport?.disconnect() }
+                        .onFailure { Log.w(TAG, "old link close failed: ${it.message}") }
+                } finally {
+                    switchingConnection = false
+                }
+                connect(address, model)
+            }
+            Log.i(TAG, "switching connection to ${model.displayName}")
+            return true
+        }
         // Stop the previous link first: same scope, so a second connect without
         // this leaves both keepalive loops running and the cluster gets double
         // pings.
@@ -519,15 +567,15 @@ class RideService : android.app.Service() {
             LocationManager.NETWORK_PROVIDER,
             LocationManager.PASSIVE_PROVIDER,
         )
-        var best: Location? = null
-        for (provider in providers) {
-            val loc = runCatching {
+        return providers.asSequence()
+            .mapNotNull { provider ->
+                runCatching {
                 val enabled = provider == LocationManager.PASSIVE_PROVIDER || lm.isProviderEnabled(provider)
                 if (enabled) lm.getLastKnownLocation(provider) else null
-            }.getOrNull() ?: continue
-            if (best == null || loc.time > best!!.time) best = loc
-        }
-        return best
+                }.getOrNull()
+            }
+            .filter { ParkedLocationPolicy.isRecent(it.time, System.currentTimeMillis()) }
+            .maxByOrNull { it.time }
     }
 
     /**
@@ -566,7 +614,7 @@ class RideService : android.app.Service() {
      * here because [teardown] sets [tearingDown].
      */
     private fun scheduleReconnect(address: String, model: VehicleModel) {
-        if (tearingDown) return
+        if (tearingDown || switchingConnection) return
         if (reconnectJob?.isActive == true) return
         if (reconnectAttempt >= RECONNECT_DELAYS_MS.size) {
             Log.w(TAG, "giving up after ${RECONNECT_DELAYS_MS.size} reconnect attempts")

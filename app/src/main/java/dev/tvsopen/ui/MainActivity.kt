@@ -47,6 +47,7 @@ import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.Session
 import dev.tvsopen.transport.ConnectionState
+import dev.tvsopen.transport.PermissionContinuation
 import dev.tvsopen.transport.RideService
 import dev.tvsopen.transport.ScooterPairing
 import dev.tvsopen.transport.ScooterScanner
@@ -77,11 +78,21 @@ class MainActivity : AppCompatActivity() {
                 Log.i("MainActivity", "declined: ${denied.joinToString()}")
             }
 
+            // A permission request can be initiated by Scan or a specific
+            // service action, not only by first launch. Resume that exact
+            // operation; falling through to the first-run remembered-device
+            // route made a revoked-permission Scan tap connect to the old bike.
+            val continuation = pendingPermissionContinuation
+            pendingPermissionContinuation = null
+            if (PermissionContinuation.consume(hasBlePermission(), continuation)) {
+                return@registerForActivityResult
+            }
+
             // Connect if the permissions needed for BLE were granted, even if
             // the optional phone/contact grants were declined. The initial
             // implementation required every requested permission, which made
             // declining caller-ID permissions prevent scooter connection.
-            if (hasBlePermission()) {
+            if (wasFirstRun && hasBlePermission()) {
                 if (RidePrefs.load(this).lastAddress.isNullOrBlank()) openScanner()
                 else connectToRememberedCluster()
             }
@@ -448,7 +459,7 @@ class MainActivity : AppCompatActivity() {
         if (!hasBlePermission()) {
             Log.w("MainActivity", "refusing to start $action: Bluetooth not granted")
             Toast.makeText(this, "Grant Bluetooth permission first", Toast.LENGTH_LONG).show()
-            requestBlePermissions()
+            requestBlePermissions { send(action) }
             return
         }
         runCatching { startForegroundService(Intent(this, RideService::class.java).setAction(action)) }
@@ -469,6 +480,12 @@ class MainActivity : AppCompatActivity() {
      */
 
     private fun requestBlePermissions() {
+        requestBlePermissions { connectToRememberedCluster() }
+    }
+
+    private var pendingPermissionContinuation: (() -> Unit)? = null
+
+    private fun requestBlePermissions(continuation: () -> Unit) {
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             needed += Manifest.permission.BLUETOOTH_SCAN
@@ -480,8 +497,9 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
-            connectToRememberedCluster()
+            PermissionContinuation.consume(true, continuation)
         } else {
+            pendingPermissionContinuation = continuation
             permissionLauncher.launch(missing.toTypedArray())
         }
     }
@@ -501,6 +519,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun connectTo(address: String, model: VehicleModel) {
+        if (!hasBlePermission()) {
+            requestBlePermissions { connectTo(address, model) }
+            return
+        }
         runCatching {
             startForegroundService(
                 Intent(this, RideService::class.java)
@@ -599,7 +621,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openScanner() {
         if (!hasBlePermission()) {
-            requestBlePermissions()
+            requestBlePermissions { openScanner() }
             return
         }
         // The switch on ScanScreen reads RidePrefs, so the scan started here
