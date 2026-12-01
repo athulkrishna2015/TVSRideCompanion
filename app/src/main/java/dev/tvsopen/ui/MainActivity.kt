@@ -224,6 +224,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         var tab by rememberSaveable { mutableStateOf(0) }
         var findMy by rememberSaveable { mutableStateOf(false) }
+        var showNavPicker by rememberSaveable { mutableStateOf(false) }
         // On by default: mirroring is the app's reason to exist.
         //
         // It was false, so a rider who installed this, granted notification
@@ -360,6 +361,7 @@ class MainActivity : AppCompatActivity() {
                             findMyEnabled = findMy,
                             vehicleModel = activeModel,
                             navMirroring = navMirroring,
+                            onStartNavigation = { showNavPicker = true },
                             onFindMyChange = { on ->
                                 findMy = on
                                 // Off used to send ACTION_FIND_MY too, so the
@@ -434,6 +436,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            if (showNavPicker) NavAppPicker(onDismiss = { showNavPicker = false })
         }
     }
 

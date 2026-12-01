@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import dev.tvsopen.ui.theme.AppSwitch
 import androidx.compose.material3.Text
@@ -86,6 +87,7 @@ fun HomeScreen(
     rideMode: Boolean,
     onFindMyChange: (Boolean) -> Unit,
     onNavMirrorChange: (Boolean) -> Unit,
+    onStartNavigation: () -> Unit,
     onRideModeChange: (Boolean) -> Unit,
     onOpenOverview: () -> Unit,
     onOpenParked: () -> Unit,
@@ -144,7 +146,7 @@ fun HomeScreen(
             Spacer(Modifier.height(20.dp))
             SectionLabel("While riding")
         }
-        if (shows(HomeCard.MIRROR_NAV)) MirrorNavCard(navMirroring, onNavMirrorChange)
+        if (shows(HomeCard.MIRROR_NAV)) MirrorNavCard(navMirroring, onNavMirrorChange, onStartNavigation)
         if (shows(HomeCard.FIND_MY)) {
             Spacer(Modifier.height(12.dp))
             FindMyCard(findMyEnabled, onFindMyChange)
@@ -334,19 +336,34 @@ private fun Pill(text: String, on: Boolean) {
  * not a TVS server.
  */
 @Composable
-private fun MirrorNavCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun MirrorNavCard(
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    onStartNavigation: () -> Unit,
+) {
     val hud by Session.hud.collectAsStateWithLifecycle()
-    ActionCard(
-        background = LocalTilePalette.current.accent,
-        icon = Icons.Filled.Navigation,
-        title = "Mirror navigation",
-        subtitle = when {
-            !enabled -> "Off — turn-by-turn is not being sent"
-            hud.active -> "Live from ${hud.provider ?: "your maps app"}"
-            else -> "On — waiting for a navigation step"
-        },
-        trailing = { AppSwitch(checked = enabled, onCheckedChange = onChange) },
-    )
+    Column(Modifier.fillMaxWidth()) {
+        ActionCard(
+            background = LocalTilePalette.current.accent,
+            icon = Icons.Filled.Navigation,
+            title = "Mirror navigation",
+            subtitle = when {
+                !enabled -> "Off — turn-by-turn is not being sent"
+                hud.active -> "Live from ${hud.provider ?: "your maps app"}"
+                else -> "On — waiting for a navigation step"
+            },
+            trailing = { AppSwitch(checked = enabled, onCheckedChange = onChange) },
+        )
+        Spacer(Modifier.height(8.dp))
+        // Start the route in a maps app without leaving the rider to hunt for
+        // it on the home screen. This app stays connected and keeps mirroring
+        // whatever that app posts while it is in the foreground.
+        OutlinedButton(onClick = onStartNavigation, Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Navigation, contentDescription = null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Start navigation")
+        }
+    }
 }
 
 @Composable
