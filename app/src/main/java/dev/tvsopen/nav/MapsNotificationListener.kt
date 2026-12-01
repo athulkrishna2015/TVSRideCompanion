@@ -448,7 +448,7 @@ class MapsNotificationListener : NotificationListenerService() {
     // Some maps apps leave the navigation notification posted after the ride
     // ends. A watchdog clears the HUD when no new step arrives in time.
     private var lastNavStepAt = 0L
-    private val navWatchdog = Runnable {
+    private val navWatchdog: Runnable = Runnable {
         val quietMs = System.currentTimeMillis() - lastNavStepAt
         // Maps stops reposting while it is backgrounded — opening the camera
         // is enough. Silence is therefore not evidence the route ended: if the
