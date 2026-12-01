@@ -4,6 +4,13 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+## v0.3.5 — 2026-12-01 (versionCode 24)
+
+- Navigation: after a BLE reconnect, the live navigation notification is
+  replayed. Turns posted while the link was down were previously discarded and
+  never recovered when the maps app went quiet — regardless of whether that app
+  was in the foreground or the screen was locked.
+
 ## v0.3.4 — 2026-12-01 (versionCode 23)
 
 - Navigation: the 60 s stale-step watchdog no longer blanks the cluster when
