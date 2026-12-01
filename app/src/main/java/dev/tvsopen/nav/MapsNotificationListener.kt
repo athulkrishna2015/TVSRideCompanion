@@ -152,6 +152,16 @@ class MapsNotificationListener : NotificationListenerService() {
     @Volatile
     private var activeNavPackage: String? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val n = sbn ?: return
         val pkg = n.packageName
@@ -487,6 +497,29 @@ class MapsNotificationListener : NotificationListenerService() {
 
         /** Whether Android has actually bound the reader, not just granted access. */
         val bound = MutableStateFlow(false)
+
+        @Volatile
+        private var instance: MapsNotificationListener? = null
+
+        /**
+         * Re-read the live notification after a BLE reconnect.
+         *
+         * Posts are ignored while the cluster is disconnected. If Maps goes
+         * quiet after that, a turn posted during the gap would otherwise never
+         * reach the cluster. Replaying the still-active notifications recovers
+         * the current step regardless of which app is in the foreground.
+         */
+        @Suppress("DEPRECATION")
+        fun replayActiveOnConnect() {
+            val listener = instance ?: return
+            listener.handler.post {
+                listener.replaying = true
+                runCatching { listener.activeNotifications }
+                    .getOrDefault(emptyArray())
+                    .forEach { listener.onNotificationPosted(it) }
+                listener.replaying = false
+            }
+        }
 
 
         // Known message/call packages are no longer hard-coded here. Notification

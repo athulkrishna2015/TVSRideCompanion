@@ -18,6 +18,7 @@ import dev.tvsopen.session.ParkedInfo
 import java.util.Locale
 import dev.tvsopen.R
 import dev.tvsopen.log.Log
+import dev.tvsopen.nav.MapsNotificationListener
 import dev.tvsopen.nav.NavInstruction
 import dev.tvsopen.nav.NavigationBridge
 import dev.tvsopen.prefs.RidePrefs
@@ -416,6 +417,11 @@ class RideService : android.app.Service() {
                             // onInstruction(null) clears it.
                             if (RidePrefs.load(this@RideService).navigationMirroring) {
                                 b.startNavigation()
+                                // Turns posted while the link was down were
+                                // ignored. Replay the live notification now so
+                                // the cluster resumes on the current step even
+                                // if the maps app stays quiet afterwards.
+                                MapsNotificationListener.replayActiveOnConnect()
                             }
                             // Greeting first, like the official sendInitialData:
                             // the cluster shows it on ignition, and a name saved
