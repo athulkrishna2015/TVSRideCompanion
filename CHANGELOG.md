@@ -4,6 +4,18 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+## v0.3.4 — 2026-12-01 (versionCode 23)
+
+- Navigation: the 60 s stale-step watchdog no longer blanks the cluster when
+  Maps stops reposting because the rider opened the camera or another app. A
+  quiet route keeps its last turn while the ongoing navigation notification is
+  still present; a listener that is temporarily unbound also no longer clears.
+  The policy is covered by JVM tests.
+- Home: a **Start navigation** button under Mirror navigation opens a picker of
+  installed maps apps (including rider-added ones, with an "Other apps…"
+  chooser). Our app stays connected and keeps mirroring while the chosen app is
+  in the foreground.
+
 ## v0.3.0 — 2026-11-28 (versionCode 19)
 
 [Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.0).
