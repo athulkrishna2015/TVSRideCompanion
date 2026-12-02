@@ -4,6 +4,14 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+## v0.3.6 — 2026-12-02 (versionCode 25)
+
+- Navigation: fixed a regression in v0.3.5 where clearing `activeNavPackage`
+  on notification removal weakened the stale-step watchdog. Google Maps
+  cancels and reposts its nav notification ~9–13 s apart; removal no longer
+  blinds the watchdog, the pending-clear re-checks liveness, and
+  `activeNavPackage` is cleared only on a real clear.
+
 ## v0.3.5 — 2026-12-01 (versionCode 24)
 
 - Navigation: after a BLE reconnect, the live navigation notification is
