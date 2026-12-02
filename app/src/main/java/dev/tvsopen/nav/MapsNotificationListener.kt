@@ -415,7 +415,9 @@ class MapsNotificationListener : NotificationListenerService() {
         // rather than by package — those could never clear at all.
         if (activeNavKey == null || removed.key != activeNavKey) return
         activeNavKey = null
-        activeNavPackage = null
+        // Keep activeNavPackage: removal here may just be Maps cancelling and
+        // reposting (~9-13 s). The pending clear re-checks liveness, and a
+        // repost re-sets it; clearing it now would blind the watchdog.
         pendingClear?.let { handler.removeCallbacks(it) }
         pendingClear = Runnable {
             // Maps cancels and reposts its notification constantly. A removal
@@ -427,6 +429,7 @@ class MapsNotificationListener : NotificationListenerService() {
             }
             Log.i(TAG, "navigation ended")
             Session.onHud { it.copy(active = false) }
+            activeNavPackage = null
             _navigating.value = false
             _instruction.value = null
         }.also { handler.postDelayed(it, CLEAR_GRACE_MS) }
