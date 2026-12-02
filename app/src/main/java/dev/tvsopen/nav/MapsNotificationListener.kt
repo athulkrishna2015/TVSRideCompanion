@@ -208,7 +208,20 @@ class MapsNotificationListener : NotificationListenerService() {
                 distance >= 0)
 
         if (looksLikeNav) {
-            postNav(pkg, parsed, n.key)
+            // Google Maps carries the turn direction as a drawn arrow in its
+            // large icon, not as readable text. Read it so the cluster gets a
+            // real pictogram instead of "GO". Text-keyword resolution still
+            // wins when the provider supplies an instruction.
+            val grid = if (pkg == GOOGLE_MAPS) {
+                runCatching { NavIconReader.read(applicationContext, n.notification?.largeIcon) }
+                    .getOrNull()
+            } else null
+            val arrow = grid?.let { ArrowGridClassifier.classify(it) }
+            if (arrow != lastLoggedArrow) {
+                lastLoggedArrow = arrow
+                Log.i(TAG, "nav largeIcon ${NavIconReader.describe(grid)} -> $arrow")
+            }
+            postNav(pkg, parsed.copy(pictogram = parsed.pictogram ?: arrow), n.key)
             return
         }
 
@@ -453,6 +466,7 @@ class MapsNotificationListener : NotificationListenerService() {
     }
 
     private var replaying = false
+    private var lastLoggedArrow: Int? = -1
 
     // Mirrored alerts are deduped by the Android notification key only; no
     // caller number or message text is retained, hashed or logged.
@@ -497,6 +511,7 @@ class MapsNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "MapsNavListener"
+        private const val GOOGLE_MAPS = "com.google.android.apps.maps"
 
         /** Whether Android has actually bound the reader, not just granted access. */
         val bound = MutableStateFlow(false)
