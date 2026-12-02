@@ -213,7 +213,7 @@ class MapsNotificationListener : NotificationListenerService() {
             // real pictogram instead of "GO". Text-keyword resolution still
             // wins when the provider supplies an instruction.
             val grid = if (pkg == GOOGLE_MAPS) {
-                runCatching { NavIconReader.read(applicationContext, n.notification?.largeIcon) }
+                runCatching { NavIconReader.read(applicationContext, n.notification?.getLargeIcon()) }
                     .getOrNull()
             } else null
             val arrow = grid?.let { ArrowGridClassifier.classify(it) }
