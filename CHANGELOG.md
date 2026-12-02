@@ -4,6 +4,16 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+## v0.3.7 — 2026-12-02 (versionCode 26)
+
+- Navigation: read Google Maps' turn arrow from the navigation notification's
+  large icon (`Notification.getLargeIcon()`) and map it to a cluster pictogram,
+  so Maps now produces real turn-by-turn instead of only "GO" + street. Text
+  keyword resolution still wins when a provider supplies an instruction.
+- The arrow grid is logged on change for calibration; JVM tests pin right/left/
+  straight classification. This is verified against Google Maps' own icon,
+  not against hardware.
+
 ## v0.3.6 — 2026-12-02 (versionCode 25)
 
 - Navigation: fixed a regression in v0.3.5 where clearing `activeNavPackage`
