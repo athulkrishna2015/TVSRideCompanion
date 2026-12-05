@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -191,6 +192,7 @@ class MainActivity : AppCompatActivity() {
                 onScan = { openScanner() },
                 onDisconnect = { send(RideService.ACTION_DISCONNECT) },
                 onExit = { exitApp() },
+                onLeave = { moveTaskToBack(true) },
                 onOpenNotificationAccess = { openNotificationAccess() },
                 onAutoConnectChange = { enabled ->
                     autoConnectState = enabled
@@ -218,6 +220,7 @@ class MainActivity : AppCompatActivity() {
         onScan: () -> Unit,
         onDisconnect: () -> Unit,
         onExit: () -> Unit,
+        onLeave: () -> Unit,
         onOpenNotificationAccess: () -> Unit,
         onAutoConnectChange: (Boolean) -> Unit,
         hasNotificationAccess: Boolean,
@@ -225,6 +228,7 @@ class MainActivity : AppCompatActivity() {
         var tab by rememberSaveable { mutableStateOf(0) }
         var findMy by rememberSaveable { mutableStateOf(false) }
         var showNavPicker by rememberSaveable { mutableStateOf(false) }
+        var showExitConfirm by rememberSaveable { mutableStateOf(false) }
         // On by default: mirroring is the app's reason to exist.
         //
         // It was false, so a rider who installed this, granted notification
@@ -254,6 +258,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         val connection by Session.connection.collectAsStateWithLifecycle()
+
+        // System Back walks Scan -> Home -> exit dialog and never exits by
+        // itself. An open dialog takes Back first and dismisses, so this
+        // handler does not need a case for it.
+        BackHandler {
+            when (BackNavigation.decide(scanning.value, tab)) {
+                BackAction.CLOSE_SCAN -> scanning.value = false
+                BackAction.GO_HOME -> tab = BackNavigation.HOME_TAB
+                BackAction.ASK_EXIT -> showExitConfirm = true
+            }
+        }
 
         // Everything the UI shows comes from the process-scoped Session, which
         // the BLE service and the notification listener both write into. The
@@ -437,6 +452,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             if (showNavPicker) NavAppPicker(onDismiss = { showNavPicker = false })
+            if (showExitConfirm) {
+                ExitConfirmDialog(
+                    connectedTo = if (connection.state == ConnectionState.CONNECTED) {
+                        if (activeModel != VehicleModel.UNKNOWN) activeModel.displayName else "the scooter"
+                    } else {
+                        null
+                    },
+                    onStopAndExit = onExit,
+                    onKeepRunning = { showExitConfirm = false; onLeave() },
+                    onDismiss = { showExitConfirm = false },
+                )
+            }
         }
     }
 

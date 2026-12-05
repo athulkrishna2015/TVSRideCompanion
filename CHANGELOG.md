@@ -4,6 +4,12 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+## Unreleased
+
+- Back now closes Scan, returns to Home from any tab, and on Home asks before
+  leaving: `Stop & exit` (same as More's `Exit app`) or `Keep running`. Back
+  again dismisses the dialog, so repeated Back presses cannot stop the service.
+
 ## v0.3.7 — 2026-12-02 (versionCode 26)
 
 - Navigation: read Google Maps' turn arrow from the navigation notification's
