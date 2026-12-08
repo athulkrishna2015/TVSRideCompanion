@@ -69,3 +69,7 @@ __pycache__/
 
 # Rider captures kept outside version control
 capturas para analizar/
+
+# Reported private information (GitHub Trust & Safety, 2026-12-08).
+# Kept on this device for research, never published again.
+docs/PROTOCOL.md
