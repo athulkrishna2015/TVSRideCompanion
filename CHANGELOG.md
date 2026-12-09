@@ -4,11 +4,18 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
-## Unreleased
+## v0.3.8 — 2026-12-09 (versionCode 27)
 
 - Back now closes Scan, returns to Home from any tab, and on Home asks before
   leaving: `Stop & exit` (same as More's `Exit app`) or `Keep running`. Back
   again dismisses the dialog, so repeated Back presses cannot stop the service.
+- Navigation (Jupiter 110/125): send the pictogram-by-name frame (`0x5B 0x50`)
+  the Jupiter driver already built but the bridge never sent, use the full
+  17-character rows instead of the Ntorq 10/12 widths, and treat a
+  `navigation` channel id as a live route for the stale-step watchdog (Maps
+  often leaves the notification category null), so text no longer vanishes
+  after ~60 s of quiet. Unverified on Jupiter hardware.
+
 
 ## v0.3.7 — 2026-12-02 (versionCode 26)
 
