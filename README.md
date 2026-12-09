@@ -311,6 +311,8 @@ Adding a model means writing one `ProtocolDriver`. The transport does not change
   search and routing; nothing is uploaded to TVS
 - **Explicit `Exit app`** in More stops the foreground service and companion
   observation before closing the app; preferences and rides are kept
+- **Back to exit** — Back returns to Home, then asks: `Stop & exit` or
+  `Keep running`. Back again dismisses, so mashing Back never stops the link
 
 Telemetry is limited to values the Ntorq cluster is documented to display. TVS's
 own manual enumerates every display element, and **range and fuel economy are

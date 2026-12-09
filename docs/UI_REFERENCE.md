@@ -79,3 +79,7 @@ redacted.
   to what the connected model supports. `Exit app` stops the foreground service
   and companion observation before closing the app; `Keep screen on` is
   foreground-scoped and off by default.
+- **Back.** System Back closes Scan, then returns to Home, then opens an exit
+  dialog: `Stop & exit` does what `Exit app` does, `Keep running` leaves the
+  app with the service alive, and Back or a tap outside dismisses. Back alone
+  never stops the service.
