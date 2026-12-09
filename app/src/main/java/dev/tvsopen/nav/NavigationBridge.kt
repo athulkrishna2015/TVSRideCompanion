@@ -12,6 +12,7 @@ import dev.tvsopen.protocol.OutboundId
 import dev.tvsopen.protocol.PacketBuilder
 import dev.tvsopen.protocol.Pictograms
 import dev.tvsopen.protocol.ProtocolDriver
+import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.transport.ScooterBleService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -76,6 +77,15 @@ class NavigationBridge(
     /** Ntorq first-line width, which is where the maneuver goes. */
     var firstTextRowChars: Int = RowChars.NTORQ_LINE_1
 
+    init {
+        // Row widths are a property of the cluster, not the protocol. The
+        // Jupiter rows take the full 17 characters; leaving the Ntorq
+        // defaults in place truncated every Jupiter line to 10/12.
+        val rows = rowCharsFor(driver.model)
+        firstTextRowChars = rows.first
+        secondTextRowChars = rows.second
+    }
+
     var controlIntervalMs: Long = 1500
     var textSwapIntervalMs: Long = 3000
 
@@ -93,6 +103,7 @@ class NavigationBridge(
     private var streetTick = 0
     private var lastManeuverKey: String? = null
     private var lastStreetKey: String? = null
+    private var lastPictogramName: String? = null
 
     /**
      * Start the keepalive. The cluster drops the link if the presence packet
@@ -202,6 +213,20 @@ class NavigationBridge(
                         }
                     }
 
+                    // Jupiter carries the arrow on its own channel: a
+                    // pictogram-by-name frame (0x5B 0x50, 21 bytes). Drivers
+                    // without that channel return null here and keep using
+                    // the pictogram byte in the control frame, as the Ntorq
+                    // does. Send only on change; the cluster holds the glyph.
+                    val pictogramName = Pictograms.label(nav.pictogram)
+                    if (pictogramName != lastPictogramName) {
+                        driver.buildPictogram(pictogramName)?.let { frame ->
+                            ble.write(frame)
+                            lastPictogramName = pictogramName
+                            Log.i(TAG, "pictogram -> $pictogramName")
+                        }
+                    }
+
                     if (twoRows) {
                         // The maneuver goes on the primary channel, 0x4F.
                         //
@@ -250,6 +275,7 @@ class NavigationBridge(
         streetTick = 0
         lastManeuverKey = null
         lastStreetKey = null
+        lastPictogramName = null
         _hud.value = HudState(active = false)
     }
 
@@ -270,5 +296,13 @@ class NavigationBridge(
 
     companion object {
         private const val TAG = "NavBridge"
+
+        /** Row widths (line 1, line 2) per cluster family. */
+        internal fun rowCharsFor(model: VehicleModel): Pair<Int, Int> =
+            if (model == VehicleModel.JUPITER_110 || model == VehicleModel.JUPITER_125) {
+                RowChars.JUPITER to RowChars.JUPITER
+            } else {
+                RowChars.NTORQ_LINE_1 to RowChars.NTORQ_LINE_2
+            }
     }
 }

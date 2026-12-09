@@ -105,6 +105,14 @@ class JupiterFrameTest {
     }
 
     @Test
+    fun `jupiter driver exposes the pictogram-by-name channel`() {
+        val p = JupiterDriver(VehicleModel.JUPITER_110).buildPictogram("turn_right")!!
+        assertEquals(21, p.size)
+        assertEquals(0x50, p[1].toInt() and 0xFF)
+        assertEquals("turn_right", String(p, 2, 10, Charsets.UTF_8))
+    }
+
+    @Test
     fun `caller sequence is number, country code, name`() {
         val frames = ClusterFrames.callerFrames("9876543210", "91", "Example Rider")
         assertEquals(3, frames.size)

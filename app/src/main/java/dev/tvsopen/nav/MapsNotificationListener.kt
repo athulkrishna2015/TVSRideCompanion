@@ -259,8 +259,17 @@ class MapsNotificationListener : NotificationListenerService() {
     @Suppress("DEPRECATION")
     private fun hasLiveNavNotification(pkg: String): Boolean = runCatching {
         activeNotifications.any { sbn ->
-            sbn.packageName == pkg && sbn.isOngoing &&
-                sbn.notification?.category == Notification.CATEGORY_NAVIGATION
+            if (sbn.packageName != pkg) return@any false
+            val notification = sbn.notification ?: return@any false
+            val extras = notification.extras
+            val hasNavExtras = extras.containsKey("android.app.extra.MAPS_MODE") ||
+                extras.containsKey("navigation.mode")
+            NavWatchdogPolicy.isLiveNavNotification(
+                ongoing = sbn.isOngoing,
+                category = notification.category,
+                channelId = notification.channelId,
+                hasNavExtras = hasNavExtras,
+            )
         }
     }.getOrDefault(false)
 

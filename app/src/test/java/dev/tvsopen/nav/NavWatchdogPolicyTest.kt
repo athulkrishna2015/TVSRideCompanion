@@ -27,4 +27,26 @@ class NavWatchdogPolicyTest {
     fun `inactive HUD is never cleared again`() {
         assertFalse(NavWatchdogPolicy.shouldClear(false, 600_000L, staleAfter, navStillLive = false))
     }
+
+    @Test
+    fun `category navigation counts as live`() {
+        assertTrue(NavWatchdogPolicy.isLiveNavNotification(true, "navigation", null, false))
+    }
+
+    @Test
+    fun `navigation channel id counts as live when category is null`() {
+        assertTrue(NavWatchdogPolicy.isLiveNavNotification(true, null, "navigation", false))
+        assertTrue(NavWatchdogPolicy.isLiveNavNotification(true, null, "1_foreground_1_NAVIGATION", false))
+    }
+
+    @Test
+    fun `nav extras count as live`() {
+        assertTrue(NavWatchdogPolicy.isLiveNavNotification(true, null, null, true))
+    }
+
+    @Test
+    fun `ongoing non-nav notification is not live`() {
+        assertFalse(NavWatchdogPolicy.isLiveNavNotification(true, null, "traffic", false))
+        assertFalse(NavWatchdogPolicy.isLiveNavNotification(false, "navigation", "navigation", true))
+    }
 }
