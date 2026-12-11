@@ -4,6 +4,62 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+## v0.3.9 — 2026-12-11 (versionCode 28)
+
+Full-codebase review release. Highlights:
+
+- Navigation: roundabout ordinal exits resolve correctly ("second exit at
+  the roundabout" is exit 2, not 1; Spanish `segunda`/`tercera salida`
+  likewise); destination/exit/fork phrases beat generic left/right; unknown
+  pictograms fall back to straight, not left. The TVS provider's trip-metrics
+  string is no longer mistaken for a street (line 2 stays clean and its
+  rolling window no longer resets every repost). Clock-only ETAs with a
+  trailing "ETA" word and 24-hour clocks parse. The Google Maps arrow
+  classifier now handles dark (non-white) arrows and 3px shafts, and the
+  icon is only rendered when text resolution found no pictogram. The bridge
+  caches the Jupiter pictogram-by-name frame only after a successful write
+  and advances rolling windows only on successful sends.
+- Protocol: inbound frames must have the fixed 20-byte shape, terminator and
+  (for layouts) an accepted start byte — short/bad frames no longer refresh
+  telemetry freshness. Keepalive bytes follow the per-model layouts
+  (Jupiter byte 5 = 0, network code at byte 11, unknown ambient no longer
+  claims a fabricated 25 °C). UTF-8 truncation no longer mangles astral
+  characters. Frame-table fixes (calibration reserved field, Wi-Fi password
+  field overlap, SM3 end byte). Dead builders/catalogues removed; the
+  superseded zero-clock keepalive is renamed `mobileDataLegacyNoClock`.
+  Capability flags made truthful (Ntorq caller/text on, calibration/Wi-Fi
+  off, find-my off for the 125 Race).
+- Transport/session/log: `START_STICKY` restarts now actually resume the
+  last connection (null intent was a no-op). GATT connects time out after
+  15 s instead of hanging forever; async service-discovery failures retry
+  and then fail the link loudly instead of sitting "connected" with no
+  write path. The reconnect loop can no longer wedge on a stuck CONNECTING
+  state. Bridge keepalive/navigation stop on disconnect; an alert that
+  arrived while disconnected is replayed on reconnect. HUD/scanner state
+  updates are atomic; scanner merges preserve device identity signals and
+  a failed scan no longer leaves a timeout armed for the next scan.
+  "WARMED UP" can fire again after a connect reset, and a ride retained
+  across process death keeps its distance. Log exports now mask caller,
+  navigation and media text frames (not just rider name/SMS), and Clear
+  truncates the log files so the next export matches the screen.
+- UI/build: Home cards are now derived from driver capabilities (models
+  with the generic driver are no longer offered navigation/find-my they
+  cannot perform). The phantom `INTERNET` permission and unused osmdroid
+  dependency are removed, along with every embedded-maps claim that
+  described code which never shipped; CI now asserts the exact merged
+  permission set. First-run asks for location on Android 12+ too (Last
+  Parked was dead there), caller-ID permissions can be re-asked from More,
+  permanently-denied Bluetooth shows a path to system settings, and
+  rotation no longer loses the scan screen or the pending permission
+  operation. Find-My persists and re-syncs on connect; companion
+  association can be retried after transient failure or an explicit
+  toggle. Release notes are generated from this changelog, and the bump
+  script refuses a release with no changelog section or a duplicate tag.
+- Tools: `decode-snoop` tags frames by ATT opcode/value offset (and its
+  fixture now builds real ATT Write Commands), `jupiter-bench` decodes
+  keepalive time and calibration from the correct bytes, and
+  `ntorq-bridge` now ticks its physics decay with ignition off.
+
 ## v0.3.8 — 2026-12-09 (versionCode 27)
 
 - Back now closes Scan, returns to Home from any tab, and on Home asks before
