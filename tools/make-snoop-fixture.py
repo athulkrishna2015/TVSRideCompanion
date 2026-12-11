@@ -52,9 +52,11 @@ def build():
     t = 1_758_000_000
 
     # OUT: Write Command carrying a navigation control frame (0x5A 0x4E).
+    # ATT Write Command is opcode + handle (LE) + value.
     out += record(
         0x00,  # flags bit0 clear = host -> controller
-        acl(0x2A, bytes([0x52]) + bytes.fromhex("5A4E0100" + "00" * 14)),
+        acl(0x2A, bytes([0x52]) + struct.pack("<H", 0x002A)
+            + bytes.fromhex("5A4E0100" + "00" * 14)),
         t,
     )
 
@@ -70,7 +72,8 @@ def build():
     out += record(0x01, acl(0x2A, bytes.fromhex("00112233"), cid=0x0005), t + 1)
 
     # An ordinary ATT write with no SmartXonnect start byte.
-    out += record(0x00, acl(0x2A, bytes([0x52, 0x01, 0x02, 0x03])), t + 2)
+    out += record(0x00, acl(0x2A, bytes([0x52]) + struct.pack("<H", 0x002A)
+                             + bytes([0x01, 0x02, 0x03])), t + 2)
 
     # An HCI event, not ACL: must be skipped entirely.
     out += record(0x01, bytes([0x04, 0x0E, 0x04, 0x01, 0x00, 0x00, 0x00]), t + 2)

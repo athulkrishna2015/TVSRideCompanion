@@ -117,12 +117,23 @@ def hexs(data, limit=40):
 def protocol_frame(payload):
     """Extract a SmartXonnect frame if the payload carries one.
 
-    Start bytes: 0x5A navigation control, 0x5B text/pictogram, 0x4A presence
-    ping. Returns a short tag or None.
+    The value starts after the ATT opcode and, for handle-bearing opcodes,
+    the 2-byte handle. Scanning the whole payload instead mis-tags any
+    payload byte that happens to equal a start byte (e.g. inside the
+    handle). Start bytes: 0x5A navigation control, 0x5B text/pictogram,
+    0x4A presence ping. Returns a short tag or None.
     """
-    for b in payload:
-        if b in (0x5A, 0x5B, 0x4A):
-            return f"{b:02X}"
+    if not payload:
+        return None
+    op = payload[0]
+    if op in (0x12, 0x52, 0xD2, 0x1B, 0x1D):  # WriteReq/Cmd, SignedWrite, Notification, Indication
+        value = payload[3:]
+    elif op in (0x0B, 0x0D):  # ReadRsp, ReadBlobRsp: value right after opcode
+        value = payload[1:]
+    else:
+        return None
+    if value and value[0] in (0x5A, 0x5B, 0x4A):
+        return f"{value[0]:02X}"
     return None
 
 

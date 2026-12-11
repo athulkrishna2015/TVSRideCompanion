@@ -150,15 +150,32 @@ class RidePrefs private constructor(private val ctx: Context) {
         get() = sp.getBoolean(KEY_MIRROR_MESSAGES, false)
         set(value) { sp.edit().putBoolean(KEY_MIRROR_MESSAGES, value).apply() }
 
-    /** Local profile name; UI can edit it without sending an unverified packet. */
-    var riderName: String?
-        get() = sp.getString(KEY_RIDER_NAME, null)
-        set(value) {
-            val trimmed = value?.trim()?.takeIf { it.isNotEmpty() }
-            sp.edit().apply {
-                if (trimmed == null) remove(KEY_RIDER_NAME) else putString(KEY_RIDER_NAME, trimmed)
-            }.apply()
-        }
+    /**
+     * Local profile name; observable so the More footer updates on
+     * save/clear without waiting for an unrelated recomposition.
+     */
+    var riderName by mutableStateOf(sp.getString(KEY_RIDER_NAME, null))
+        private set
+
+    fun updateRiderName(value: String?) {
+        val trimmed = value?.trim()?.takeIf { it.isNotEmpty() }
+        riderName = trimmed
+        sp.edit().apply {
+            if (trimmed == null) remove(KEY_RIDER_NAME) else putString(KEY_RIDER_NAME, trimmed)
+        }.apply()
+    }
+
+    /**
+     * Find-my-scooter toggle, persisted so the service can re-sync it on
+     * every CONNECTED (a toggle made while disconnected must not vanish).
+     */
+    var findMyEnabled by mutableStateOf(sp.getBoolean(KEY_FIND_MY_ENABLED, false))
+        private set
+
+    fun updateFindMyEnabled(on: Boolean) {
+        findMyEnabled = on
+        sp.edit().putBoolean(KEY_FIND_MY_ENABLED, on).apply()
+    }
 
     /** Last known parked spot, recorded locally when the link drops. */
     var parkedAtMillis: Long
@@ -198,6 +215,7 @@ class RidePrefs private constructor(private val ctx: Context) {
         private const val KEY_OBSERVED_COMPANION = "observed_companion"
         private const val KEY_COMPANION_ASKED = "companion_asked"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_FIND_MY_ENABLED = "find_my_enabled"
         private const val KEY_PARKED_AT = "parked_at"
         private const val KEY_PARKED_LABEL = "parked_label"
         private const val KEY_SELECTED_MODEL_PREFIX = "selected_model_"

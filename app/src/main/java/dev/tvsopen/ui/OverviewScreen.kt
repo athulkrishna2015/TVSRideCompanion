@@ -161,7 +161,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
             DistanceStat(
                 Modifier.weight(1f),
                 Icons.Filled.BatteryChargingFull,
-                telemetry.batteryVoltage?.let { String.format("%.1f", it / 10.0) } ?: "—",
+                telemetry.batteryVoltage?.let { String.format(java.util.Locale.US, "%.1f", it / 10.0) } ?: "—",
                 "Battery (V)",
             )
             DistanceStat(

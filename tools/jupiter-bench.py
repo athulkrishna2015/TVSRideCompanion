@@ -314,7 +314,7 @@ def decode_outbound(frame: bytes) -> str:
     if data_id == 0x4A:
         day, month, year = frame[12], frame[13], frame[14]
         return (
-            f"keepalive {frame[15]:02d}:{frame[16]:02d} "
+            f"keepalive {frame[6]:02d}:{frame[7]:02d} "
             f"{day:02d}/{month:02d}/{year:02d} "
             f"find-me={frame[17]} checksum=0x{frame[18]:02X}"
         )
@@ -341,8 +341,8 @@ def decode_outbound(frame: bytes) -> str:
         return f"user-id {frame[2:8].hex()} pad={frame[8]:02X}"
     if data_id == 0x73:
         return (
-            f"calibration sub=0x{frame[4]:02X} value=0x"
-            f"{int.from_bytes(frame[5:7], 'little'):04X}"
+            f"calibration cmd=0x{frame[3]:02X} value=0x"
+            f"{int.from_bytes(frame[5:9], 'little'):08X}"
         )
     if data_id == 0x60:
         return f"play-pause state=0x{frame[7]:02X}"

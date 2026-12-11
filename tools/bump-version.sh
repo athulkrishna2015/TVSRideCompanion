@@ -38,19 +38,40 @@ esac
 NEW="$MA.$MI.$PA"
 NEWCODE=$((CODE + 1))
 
+# A release without changelog notes ships with only auto-generated PR titles
+# (direct commits are invisible there). Require the section up front; add it
+# in its own commit before bumping.
+grep -q "^## v$NEW[[:space:]]" CHANGELOG.md || {
+  echo "refusing: no '## v$NEW' section in CHANGELOG.md" >&2
+  echo "add the release notes section first, then re-run" >&2
+  exit 1
+}
+# Refuse before committing anything if the tag already exists anywhere:
+# a bump commit followed by a failed tag step would otherwise be bumped
+# a second time by a retry.
+if git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null; then
+  echo "refusing: tag v$NEW already exists locally" >&2; exit 1
+fi
+if [ -n "$(git ls-remote --tags origin "v$NEW" 2>/dev/null)" ]; then
+  echo "refusing: tag v$NEW already exists on origin" >&2; exit 1
+fi
+
 sed -i "s/versionCode = $CODE/versionCode = $NEWCODE/" "$FILE"
 sed -i "s/versionName = \"$NAME\"/versionName = \"$NEW\"/" "$FILE"
+# Keep the README status line on the same version (it drifted to v0.3.0
+# while the app was at v0.3.8).
+sed -i -E "s/Current release: \*\*v[0-9]+\.[0-9]+\.[0-9]+\*\* \(versionCode [0-9]+, [0-9-]+\)/Current release: **v$NEW** (versionCode $NEWCODE, $(date +%F))/" README.md
 
 echo "bump: $NAME ($CODE) -> $NEW ($NEWCODE)"
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
   git diff --stat
-  git checkout -q -- "$FILE"
+  git checkout -q -- "$FILE" README.md
   echo "dry run: reverted, not committing"
   exit 0
 fi
 
-git add "$FILE"
+git add "$FILE" README.md
 git commit -q -m "release: bump to $NEW ($NEWCODE)"
 git tag -a "v$NEW" -m "v$NEW"
 # Atomic: a failed tag push must not leave a version bump on master with no

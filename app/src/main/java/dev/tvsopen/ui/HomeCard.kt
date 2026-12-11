@@ -6,6 +6,7 @@
 
 package dev.tvsopen.ui
 
+import dev.tvsopen.protocol.DriverRegistry
 import dev.tvsopen.protocol.VehicleModel
 
 enum class HomeCard(val key: String, val label: String) {
@@ -19,10 +20,22 @@ enum class HomeCard(val key: String, val label: String) {
     ;
 
     companion object {
-        /** Cards that make sense for this model at all. */
-        fun supported(model: VehicleModel): Set<HomeCard> = entries.toSet().minus(
-            if (model == VehicleModel.NTORQ_125_RACE) setOf(FIND_MY) else emptySet(),
-        )
+        /**
+         * Cards that make sense for this model at all, derived from the
+         * driver's own capabilities so the UI can never offer a feature the
+         * selected driver cannot perform (the generic driver reports both
+         * navigation and find-my as unsupported).
+         */
+        fun supported(model: VehicleModel): Set<HomeCard> {
+            val caps = DriverRegistry.forModel(model).capabilities
+            return entries.filter { card ->
+                when (card) {
+                    MIRROR_NAV -> caps.navigationHud
+                    FIND_MY -> caps.findMyScooter
+                    else -> true
+                }
+            }.toSet()
+        }
 
         /** Defaults before the rider changes anything in settings. */
         fun defaults(model: VehicleModel): Set<HomeCard> = supported(model)

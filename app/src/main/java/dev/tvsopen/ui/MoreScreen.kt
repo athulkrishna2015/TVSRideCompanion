@@ -84,6 +84,7 @@ fun MoreScreen(
     onScan: () -> Unit,
     onDisconnect: () -> Unit,
     onExit: () -> Unit,
+    onRequestCallerIdPermissions: () -> Unit,
 ) {
     // One load for the whole screen. Several items used to call RidePrefs.load
     // (and LocalContext.current) independently on every recomposition, which
@@ -327,6 +328,11 @@ fun MoreScreen(
                             onCheckedChange = {
                                 mirrorCalls = it
                                 prefs.mirrorPhoneCalls = it
+                                // Re-ask here: these were only in the
+                                // first-run batch, so declining once used
+                                // to leave an ON switch with no permission
+                                // behind it and no way back.
+                                if (it) onRequestCallerIdPermissions()
                             },
                         )
                     }
@@ -477,8 +483,8 @@ fun MoreScreen(
                             )
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                "INTERNET is used only for embedded map tiles, place search and " +
-                                    "routing to a fixed list of hosts. Nothing is sent to TVS.",
+                                "This build declares no INTERNET permission and makes no " +
+                                    "network calls at all. Nothing is sent anywhere.",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Spacer(Modifier.height(10.dp))
@@ -512,7 +518,7 @@ fun MoreScreen(
                     Icon(Icons.Filled.Science, null)
                     Text("TVSRide", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "No account. No TVS server. INTERNET is used for map tiles only.",
+                        "No account. No TVS server. No network access at all.",
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                     )

@@ -12,16 +12,16 @@ Google Maps / MapMyIndia / Organic Maps / Waze
   NotificationListenerService  ──►  pictogram + text  ──►  BLE  ──►  cluster
 ```
 
-`INTERNET` is declared only for embedded map tiles, place search and routing
-(OpenStreetMap / user-supplied routing keys where configured). It is never used
-to contact TVS or to upload data, and contact/call-log data stays on the device.
+The app declares **no `INTERNET` permission** and makes no network calls.
+It never contacts TVS or uploads data, and contact/call-log data stays on
+the device.
 
 ---
 
 ## Status
 
-Current release: **v0.3.0** (versionCode 19, 2026-11-28) —
-[tagged release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.0).
+Current release: **v0.3.8** (versionCode 27, 2026-12-09) —
+[tagged release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.8).
 
 | Area | State |
 | :--- | :--- |
@@ -123,8 +123,9 @@ connected on 2026-10-13 (below). The cluster is currently out of service, so no
 further hardware pass is possible.
 
 CI runs `:app:testDebugUnitTest :app:assembleDebug` with two workers and asserts
-the merged manifest's permission set: `INTERNET` **is present** for embedded
-map tiles/search/routing, alongside the BLE and `POST_NOTIFICATIONS` permissions;
+the merged manifest's permission set **exactly** (including that no
+`INTERNET` permission is declared), alongside the BLE and
+`POST_NOTIFICATIONS` permissions;
 `ANSWER_PHONE_CALLS` and `CALL_PHONE` stay absent. The app has been installed
 and driven on a real device many times — which is how the Overview/Log tab swap,
 an unreachable Ride Mode toggle, and a log sink that discarded every session
@@ -307,8 +308,8 @@ Adding a model means writing one `ProtocolDriver`. The transport does not change
 - **Find my scooter** — injects the flag into the keepalive packet
 - **Live telemetry** — speed, odometer, fuel, trip, engine temp, service status
 - **Find and connect** — unfiltered BLE scan by default (service-UUID filter available)
-- **No TVS server** — `INTERNET` is used only for fixed-host map tiles, place
-  search and routing; nothing is uploaded to TVS
+- **No network at all** — no `INTERNET` permission, no TVS server, nothing
+  is uploaded anywhere
 - **Explicit `Exit app`** in More stops the foreground service and companion
   observation before closing the app; preferences and rides are kept
 - **Back to exit** — Back returns to Home, then asks: `Stop & exit` or
@@ -337,8 +338,9 @@ two-worker invocation a local build would use:
 The 2-core budget is passed on the command line, not committed to
 `gradle.properties` (which would also throttle CI); see [AGENTS.md](AGENTS.md)
 and [BUILD.md](docs/BUILD.md). CI (`.github/workflows/android.yml`) runs the
-tests, asserts `INTERNET` is **present** for embedded maps along with the BLE
-and `POST_NOTIFICATIONS` permissions, keeps `ANSWER_PHONE_CALLS`/`CALL_PHONE`
+tests, asserts the merged permission set **exactly** (no `INTERNET`) along
+with the BLE and `POST_NOTIFICATIONS` permissions, keeps
+`ANSWER_PHONE_CALLS`/`CALL_PHONE`
 **absent**, and attaches the APK to a release on a `v*` tag.
 
 ---

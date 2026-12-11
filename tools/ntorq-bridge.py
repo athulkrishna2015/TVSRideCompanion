@@ -409,9 +409,11 @@ class Telemetry:
             out.append(build_address_frame(self.opts.address))
             self.identity_left -= 1
             self.next_identity_at = now + 2.0
+        # tick() handles the ignition-off decay itself; calling it only on
+        # the ignition-on path froze speed/temperature forever after switch-off.
+        p.tick()
         if not p.ignition:
             return out
-        p.tick()
         for key, period in CADENCE.items():
             if key == "0x19" and not self.opts.with_19:
                 continue

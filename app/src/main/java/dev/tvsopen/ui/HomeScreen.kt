@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.ConnectionState1
@@ -90,7 +91,6 @@ fun HomeScreen(
     onStartNavigation: () -> Unit,
     onRideModeChange: (Boolean) -> Unit,
     onOpenOverview: () -> Unit,
-    onOpenParked: () -> Unit,
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -127,7 +127,17 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NavCard(Modifier.weight(1f), Icons.Filled.Speed, "Overview", onOpenOverview)
                 NavCard(Modifier.weight(1f), Icons.Filled.Place, "Last parked") {
-                    if (!openParkedLocation(ctx, parked)) onOpenParked()
+                    // No fallback destination: Overview has no parked-spot
+                    // section, so landing there promised information that
+                    // isn't shown. Say so where the rider already is (the
+                    // Last Parked card below carries the same state).
+                    if (!openParkedLocation(ctx, parked)) {
+                        Toast.makeText(
+                            ctx,
+                            "No parked location recorded yet — it is saved when the link drops",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 }
             }
         }

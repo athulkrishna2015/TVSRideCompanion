@@ -54,6 +54,16 @@ and [docs/CAPTURE.md](docs/CAPTURE.md).
   chooser). Our app stays connected and keeps mirroring while the chosen app is
   in the foreground.
 
+## v0.3.1–v0.3.3 — 2026-11-28/29 (versionCodes 20–22)
+
+- v0.3.1: log-follow re-anchoring when the level filter changes; telemetry
+  and log collection scoped to small composables.
+- v0.3.2: permission and reconnect edge-case fixes.
+- v0.3.3: scanner timeout preserved across filter changes (stale scan
+  results pruned on stop; a changed filter no longer cancels the new
+  scan's timeout); first-launch defaults test aligned to the Ntorq 125
+  default model.
+
 ## v0.3.0 — 2026-11-28 (versionCode 19)
 
 [Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.0).

@@ -23,11 +23,13 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -63,6 +65,20 @@ import java.util.Locale
  * and sends intents to [RideService]. There is no account, no repository and no
  * network client, because there is no network client in the app at all.
  */
+/**
+ * An operation waiting on a runtime-permission answer.
+ *
+ * Stored as data (not a lambda) so it survives activity recreation: a
+ * rotation while the system permission dialog is up used to drop the
+ * pending operation silently.
+ */
+private sealed interface PendingOp {
+    data object ConnectRemembered : PendingOp
+    data class Connect(val address: String, val modelName: String) : PendingOp
+    data class Send(val action: String) : PendingOp
+    data object OpenScanner : PendingOp
+}
+
 class MainActivity : AppCompatActivity() {
 
     private val permissionLauncher =
@@ -79,12 +95,25 @@ class MainActivity : AppCompatActivity() {
                 Log.i("MainActivity", "declined: ${denied.joinToString()}")
             }
 
+            // Permanently denied BLE ("never ask again") can never be
+            // re-asked: show the path to system settings instead of a
+            // silent dead-end on every Connect tap.
+            val bleDenied = denied.filter {
+                it == Manifest.permission.BLUETOOTH_CONNECT ||
+                    it == Manifest.permission.BLUETOOTH_SCAN ||
+                    it == Manifest.permission.ACCESS_FINE_LOCATION
+            }
+            if (bleDenied.any { !shouldShowRequestPermissionRationale(it) }) {
+                showBleSettingsNeeded.value = true
+            }
+
             // A permission request can be initiated by Scan or a specific
             // service action, not only by first launch. Resume that exact
             // operation; falling through to the first-run remembered-device
             // route made a revoked-permission Scan tap connect to the old bike.
-            val continuation = pendingPermissionContinuation
-            pendingPermissionContinuation = null
+            val op = pendingOp
+            pendingOp = null
+            val continuation: (() -> Unit)? = op?.let { pending -> { executePendingOp(pending) } }
             if (PermissionContinuation.consume(hasBlePermission(), continuation)) {
                 return@registerForActivityResult
             }
@@ -135,9 +164,13 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             missing += Manifest.permission.BLUETOOTH_SCAN
             missing += Manifest.permission.BLUETOOTH_CONNECT
-        } else {
-            missing += Manifest.permission.ACCESS_FINE_LOCATION
         }
+        // Location in both branches: Last Parked needs it, and the S+
+        // branch previously skipped it entirely — the feature was dead on
+        // every modern Android without any visible reason. (Background
+        // location is a separate, later ask; foreground fix at disconnect
+        // is what recordParkedIfPossible consumes.)
+        missing += Manifest.permission.ACCESS_FINE_LOCATION
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             missing += Manifest.permission.POST_NOTIFICATIONS
         }
@@ -178,6 +211,14 @@ class MainActivity : AppCompatActivity() {
         // restart rather than silently reverting to off.
         Session.setRideMode(ridePrefs.rideMode)
         autoConnectState = ridePrefs.autoConnect
+        // Rotation recreates the activity (no configChanges in the
+        // manifest). Restore the scan screen, the pending permission
+        // operation and the auto-connect latch instead of dropping them:
+        // previously a rotation during the permission dialog silently
+        // cancelled whatever the rider had just tapped.
+        scanning.value = savedInstanceState?.getBoolean(STATE_SCANNING, false) ?: false
+        autoConnectTried = savedInstanceState?.getBoolean(STATE_AUTO_CONNECT_TRIED, false) ?: false
+        pendingOp = savedInstanceState?.getString(STATE_PENDING_OP)?.let { decodePendingOp(it) }
         Log.i("App", "activity created; drivers registered; theme=${ThemePrefs.mode}")
 
         setContent {
@@ -199,7 +240,7 @@ class MainActivity : AppCompatActivity() {
                     val prefs = RidePrefs.load(this@MainActivity)
                     prefs.autoConnect = enabled
                     if (enabled) {
-                        prefs.lastAddress?.let { setUpCompanion(it) }
+                        prefs.lastAddress?.let { setUpCompanion(it, force = true) }
                     } else {
                         stopObservingCompanion()
                     }
@@ -210,6 +251,31 @@ class MainActivity : AppCompatActivity() {
                 hasNotificationAccess = notificationAccess,
             )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SCANNING, scanning.value)
+        outState.putBoolean(STATE_AUTO_CONNECT_TRIED, autoConnectTried)
+        outState.putString(STATE_PENDING_OP, pendingOp?.let { encodePendingOp(it) })
+    }
+
+    private fun encodePendingOp(op: PendingOp): String = when (op) {
+        PendingOp.ConnectRemembered -> "remembered"
+        PendingOp.OpenScanner -> "scanner"
+        is PendingOp.Send -> "send:" + op.action
+        is PendingOp.Connect -> "connect:" + op.address + "|" + op.modelName
+    }
+
+    private fun decodePendingOp(s: String): PendingOp? = when {
+        s == "remembered" -> PendingOp.ConnectRemembered
+        s == "scanner" -> PendingOp.OpenScanner
+        s.startsWith("send:") -> PendingOp.Send(s.removePrefix("send:"))
+        s.startsWith("connect:") -> s.removePrefix("connect:")
+            .split("|", limit = 2)
+            .takeIf { it.size == 2 }
+            ?.let { PendingOp.Connect(it[0], it[1]) }
+        else -> null
     }
 
     @Composable
@@ -226,7 +292,9 @@ class MainActivity : AppCompatActivity() {
         hasNotificationAccess: Boolean,
     ) {
         var tab by rememberSaveable { mutableStateOf(0) }
-        var findMy by rememberSaveable { mutableStateOf(false) }
+        var findMy by rememberSaveable {
+            mutableStateOf(RidePrefs.load(this@MainActivity).findMyEnabled)
+        }
         var showNavPicker by rememberSaveable { mutableStateOf(false) }
         var showExitConfirm by rememberSaveable { mutableStateOf(false) }
         // On by default: mirroring is the app's reason to exist.
@@ -298,6 +366,15 @@ class MainActivity : AppCompatActivity() {
                 onNavMirrorChange(RideService.ACTION_START_NAV)
             } else if (!navMirroring && connection.state == ConnectionState.CONNECTED) {
                 onNavMirrorChange(RideService.ACTION_STOP_NAV)
+            }
+        }
+        // Same resync for Find-My: a toggle made while disconnected (or
+        // restored after process death) reaches the fresh bridge here.
+        LaunchedEffect(connection.state, findMy) {
+            if (connection.state == ConnectionState.CONNECTED) {
+                onFindMyChange(
+                    if (findMy) RideService.ACTION_FIND_MY else RideService.ACTION_STOP_FIND_MY,
+                )
             }
         }
         val parked by Session.parked.collectAsStateWithLifecycle()
@@ -379,6 +456,11 @@ class MainActivity : AppCompatActivity() {
                             onStartNavigation = { showNavPicker = true },
                             onFindMyChange = { on ->
                                 findMy = on
+                                // Persist now: sent to the service below, but
+                                // if no bridge exists yet (disconnected) the
+                                // action is dropped and the CONNECTED resync
+                                // effect replays this persisted choice.
+                                RidePrefs.load(this@MainActivity).updateFindMyEnabled(on)
                                 // Off used to send ACTION_FIND_MY too, so the
                                 // rider could never switch it back off from the
                                 // UI — the toggle started the action regardless
@@ -406,7 +488,6 @@ class MainActivity : AppCompatActivity() {
                                 Session.setRideMode(on)
                             },
                             onOpenOverview = { tab = 2 },
-                            onOpenParked = { tab = 2 },
                             // The Connect card now opens the scanner. It used to
                             // send ACTION_CONNECT with no address, which the
                             // service logged and ignored — the only reason a
@@ -419,7 +500,7 @@ class MainActivity : AppCompatActivity() {
                             vehicleModel = activeModel,
                             riderName = RidePrefs.load(this@MainActivity).riderName,
                             onRiderNameChange = { name ->
-                                RidePrefs.load(this@MainActivity).riderName = name
+                                RidePrefs.load(this@MainActivity).updateRiderName(name)
                                 // Gate the send, not the save: without BLE
                                 // permission send() would toast about Bluetooth
                                 // for what is only a name being stored. The
@@ -439,6 +520,7 @@ class MainActivity : AppCompatActivity() {
                             onScan = onScan,
                             onDisconnect = onDisconnect,
                             onExit = onExit,
+                            onRequestCallerIdPermissions = { requestCallerIdPermissions() },
                         )
                     } else if (tab == 2) {
                         // Must match the nav bar order: Home, More, Overview,
@@ -462,6 +544,40 @@ class MainActivity : AppCompatActivity() {
                     onStopAndExit = onExit,
                     onKeepRunning = { showExitConfirm = false; onLeave() },
                     onDismiss = { showExitConfirm = false },
+                )
+            }
+            if (showBleSettingsNeeded.value) {
+                val ctx = LocalContext.current
+                AlertDialog(
+                    onDismissRequest = { showBleSettingsNeeded.value = false },
+                    title = { Text("Bluetooth permission needed") },
+                    text = {
+                        Text(
+                            "TVSRide can't connect to the scooter without " +
+                                "Bluetooth permission, and Android won't ask " +
+                                "again. Turn it back on in system settings.",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showBleSettingsNeeded.value = false
+                                runCatching {
+                                    ctx.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            android.net.Uri.parse("package:$packageName"),
+                                        ),
+                                    )
+                                }
+                            },
+                        ) { Text("Open settings") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showBleSettingsNeeded.value = false }) {
+                            Text("Not now")
+                        }
+                    },
                 )
             }
         }
@@ -489,7 +605,7 @@ class MainActivity : AppCompatActivity() {
         if (!hasBlePermission()) {
             Log.w("MainActivity", "refusing to start $action: Bluetooth not granted")
             Toast.makeText(this, "Grant Bluetooth permission first", Toast.LENGTH_LONG).show()
-            requestBlePermissions { send(action) }
+            requestBlePermissions(PendingOp.Send(action))
             return
         }
         runCatching { startForegroundService(Intent(this, RideService::class.java).setAction(action)) }
@@ -510,12 +626,28 @@ class MainActivity : AppCompatActivity() {
      */
 
     private fun requestBlePermissions() {
-        requestBlePermissions { connectToRememberedCluster() }
+        requestBlePermissions(PendingOp.ConnectRemembered)
     }
 
-    private var pendingPermissionContinuation: (() -> Unit)? = null
+    private var pendingOp: PendingOp? = null
 
-    private fun requestBlePermissions(continuation: () -> Unit) {
+    /** Set when BLE was permanently denied; AppRoot shows the settings dialog. */
+    private val showBleSettingsNeeded = mutableStateOf(false)
+
+    private fun executePendingOp(op: PendingOp) {
+        when (op) {
+            PendingOp.ConnectRemembered -> connectToRememberedCluster()
+            is PendingOp.Connect -> connectTo(
+                op.address,
+                runCatching { VehicleModel.valueOf(op.modelName) }
+                    .getOrDefault(VehicleModel.DEFAULT_MODEL),
+            )
+            is PendingOp.Send -> send(op.action)
+            PendingOp.OpenScanner -> openScanner()
+        }
+    }
+
+    private fun requestBlePermissions(op: PendingOp) {
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             needed += Manifest.permission.BLUETOOTH_SCAN
@@ -527,10 +659,28 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isEmpty()) {
-            PermissionContinuation.consume(true, continuation)
+            PermissionContinuation.consume(true) { executePendingOp(op) }
         } else {
-            pendingPermissionContinuation = continuation
+            pendingOp = op
             permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    /**
+     * Re-ask the caller-ID permissions when the rider turns call mirroring
+     * on. They were previously requested only in the first-run batch, so
+     * declining once burned them forever behind an ON switch.
+     */
+    private fun requestCallerIdPermissions() {
+        val needed = listOf(
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.READ_CALL_LOG,
+        ).filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -550,7 +700,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun connectTo(address: String, model: VehicleModel) {
         if (!hasBlePermission()) {
-            requestBlePermissions { connectTo(address, model) }
+            requestBlePermissions(PendingOp.Connect(address, model.name))
             return
         }
         runCatching {
@@ -651,7 +801,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openScanner() {
         if (!hasBlePermission()) {
-            requestBlePermissions { openScanner() }
+            requestBlePermissions(PendingOp.OpenScanner)
             return
         }
         // The switch on ScanScreen reads RidePrefs, so the scan started here
@@ -732,7 +882,7 @@ class MainActivity : AppCompatActivity() {
         RidePrefs.load(this).observedCompanion = null
     }
 
-    private fun setUpCompanion(address: String, then: () -> Unit = {}) {
+    private fun setUpCompanion(address: String, then: () -> Unit = {}, force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             then()
             return
@@ -754,8 +904,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // The system dialog was already shown and declined. Do not nag on
-        // every launch; More -> Auto-connect can be toggled to try again.
-        if (address in prefs.companionAsked) {
+        // every launch; toggling Auto-connect on in More deliberately
+        // retries (force), and transient failures clear the asked mark.
+        if (!force && address in prefs.companionAsked) {
             Log.i("MainActivity", "association already asked for $address; not repeating")
             then()
             return
@@ -785,6 +936,8 @@ class MainActivity : AppCompatActivity() {
             override fun onFailure(error: CharSequence?) {
                 pendingCompanionAddress = null
                 afterCompanion = null
+                // Transient failure must not burn the one-shot ask forever.
+                prefs.companionAsked = prefs.companionAsked - address
                 Log.w("MainActivity", "vehicle association failed: $error")
                 then()
             }
@@ -794,6 +947,7 @@ class MainActivity : AppCompatActivity() {
             .onFailure {
                 pendingCompanionAddress = null
                 afterCompanion = null
+                prefs.companionAsked = prefs.companionAsked - address
                 Log.w("MainActivity", "vehicle association refused: ${it.message}")
                 then()
             }
@@ -848,5 +1002,8 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val PREFS = "tvsride"
         const val KEY_FIRST_RUN = "first_run_complete"
+        const val STATE_SCANNING = "scanning"
+        const val STATE_AUTO_CONNECT_TRIED = "auto_connect_tried"
+        const val STATE_PENDING_OP = "pending_op"
     }
 }
