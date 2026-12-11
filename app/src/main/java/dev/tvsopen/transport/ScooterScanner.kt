@@ -34,6 +34,7 @@ import dev.tvsopen.protocol.VehicleModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 
 /** One device seen during a scan. */
@@ -100,7 +101,10 @@ class ScooterScanner(private val context: Context) {
 
         override fun onScanFailed(errorCode: Int) {
             Log.w(TAG, "scan failed, code=$errorCode")
-            _state.value = _state.value.copy(
+            // Disarm the timeout, or it fires into the NEXT scan and stops
+            // it early (the same Runnable would also be queued twice).
+            mainHandler.removeCallbacks(timeoutStop)
+            _state.update { it.copy(
                 scanning = false,
                 error = when (errorCode) {
                     SCAN_FAILED_ALREADY_STARTED -> "A scan is already running"
@@ -111,12 +115,15 @@ class ScooterScanner(private val context: Context) {
                     SCAN_FAILED_INTERNAL_ERROR -> "Bluetooth stack error — try again"
                     else -> "Scan failed (code $errorCode)"
                 },
-            )
+            ) }
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun record(result: ScanResult) {
+        // Drop late callbacks after stop(): an in-flight result must not
+        // repopulate a scan the rider already left.
+        if (!_state.value.scanning) return
         // Device properties need BLUETOOTH_CONNECT on API 31+, a different
         // permission from BLUETOOTH_SCAN which let the scan start. A revocation
         // between the two must not crash the scan callback thread.
@@ -147,14 +154,28 @@ class ScooterScanner(private val context: Context) {
             lastSeenMillis = SystemClock.elapsedRealtime(),
             guessedModel = VehicleModel.detect(name),
         )
-        val prev = found[addr]
-        // Keep the strongest reading for display stability, but ALWAYS refresh
-        // lastSeenMillis. Otherwise a device advertising at a steady or falling
-        // RSSI is dropped as stale even though it is still right there.
-        if (prev == null || d.rssi > prev.rssi) {
-            found[addr] = d
-        } else {
-            found[addr] = prev.copy(lastSeenMillis = d.lastSeenMillis)
+        // Atomic merge: keep the strongest reading for display stability,
+        // always refresh lastSeenMillis, and OR the identity signals so a
+        // later packet without the name/UUID cannot downgrade an earlier
+        // packet that identified the device.
+        found.compute(addr) { _, prev ->
+            if (prev == null) {
+                d
+            } else {
+                prev.copy(
+                    name = d.name ?: prev.name,
+                    rssi = maxOf(prev.rssi, d.rssi),
+                    isSmartXonnect = prev.isSmartXonnect || d.isSmartXonnect,
+                    byServiceUuid = prev.byServiceUuid || d.byServiceUuid,
+                    byName = prev.byName || d.byName,
+                    lastSeenMillis = maxOf(prev.lastSeenMillis, d.lastSeenMillis),
+                    guessedModel = if (prev.guessedModel != VehicleModel.UNKNOWN) {
+                        prev.guessedModel
+                    } else {
+                        d.guessedModel
+                    },
+                )
+            }
         }
         publish()
     }
@@ -168,7 +189,7 @@ class ScooterScanner(private val context: Context) {
             // masquerade as available.
             .filter { now - it.lastSeenMillis < STALE_AFTER_MS }
             .sortedWith(compareByDescending<Discovered> { it.isSmartXonnect }.thenByDescending { it.rssi })
-        _state.value = _state.value.copy(devices = list)
+        _state.update { it.copy(devices = list) }
     }
 
     @SuppressLint("MissingPermission")
@@ -183,22 +204,22 @@ class ScooterScanner(private val context: Context) {
 
         if (scanner == null) {
             found.clear()
-            _state.value = _state.value.copy(
+            _state.update { it.copy(
                 scanning = false,
                 devices = emptyList(),
                 onlySmartXonnect = onlySmartXonnect,
                 error = "Bluetooth is off. Turn it on and scan again.",
-            )
+            ) }
             return
         }
 
         found.clear()
-        _state.value = _state.value.copy(
+        _state.update { it.copy(
             scanning = true,
             onlySmartXonnect = onlySmartXonnect,
             devices = emptyList(),
             error = null,
-        )
+        ) }
 
         val filters = if (onlySmartXonnect) {
             // ParcelUuid wraps a UUID, not a string; Gatt.SERVICE is the string
@@ -222,16 +243,17 @@ class ScooterScanner(private val context: Context) {
 
         if (!ok) {
             found.clear()
-            _state.value = _state.value.copy(
+            _state.update { it.copy(
                 scanning = false,
                 devices = emptyList(),
                 error = "Could not start scanning. Grant Bluetooth permission in " +
                     "More → Permissions and try again.",
-            )
+            ) }
             return
         }
         Log.i(TAG, "scanning, onlySmartXonnect=$onlySmartXonnect")
 
+        mainHandler.removeCallbacks(timeoutStop)
         mainHandler.postDelayed(timeoutStop, timeoutMillis)
     }
 
@@ -266,7 +288,7 @@ class ScooterScanner(private val context: Context) {
         runCatching {
             bluetoothManager?.adapter?.bluetoothLeScanner?.stopScan(callback)
         }.onFailure { Log.w(TAG, "stopScan: ${it.message}") }
-        _state.value = _state.value.copy(scanning = false)
+        _state.update { it.copy(scanning = false) }
         // Prune devices whose last advertisement aged out even when the scan
         // became quiet. Without a final publish, a result seen near scan start
         // could remain visible indefinitely after timeout.

@@ -36,7 +36,8 @@ class VehiclePresenceService : CompanionDeviceService() {
             return
         }
         // Per-address choice first, then the last model, then the rider's bike.
-        val model = prefs.selectedModel(saved) ?: prefs.lastModelId ?: "NTORQ"
+        val model = prefs.selectedModel(saved) ?: prefs.lastModelId
+            ?: dev.tvsopen.protocol.VehicleModel.DEFAULT_MODEL.name
         Log.i(TAG, "vehicle appeared; connecting")
         runCatching {
             startForegroundService(

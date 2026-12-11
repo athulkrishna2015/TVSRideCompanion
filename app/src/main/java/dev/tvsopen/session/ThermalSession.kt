@@ -51,7 +51,11 @@ class ThermalSession(
 
     fun reset(now: Long = nowMs(), tempC: Int = 0) {
         temps.clear()
-        sessionStarted = true
+        // Unknown start temperature (tempC == 0, the Session-on-connect call)
+        // must leave the session unstarted so the first real reading
+        // establishes startedBelowWarm. Marking it started here made the
+        // WARMED UP alert unreachable on a normal cold-start ride.
+        sessionStarted = tempC > 0
         startedBelowWarm = tempC in 1 until warmUpC
         warmedUpDone = false
         aboveHotSince = null

@@ -21,6 +21,17 @@ class ThermalSessionTest {
     }
 
     @Test
+    fun `reset with unknown temperature lets the first reading set the baseline`() {
+        // Regression: Session resets thermal state on connect with no
+        // temperature; that used to mark the session started-below-warm=false
+        // forever, so WARMED UP could never fire on a cold-start ride.
+        val s = ThermalSession(warmUpC = 60, hotC = 100, nowMs = { 0L })
+        s.reset(0L)
+        val events = feed(s, listOf(40, 55, 60))
+        assertEquals(listOf(emptyList<String>(), emptyList(), listOf("WARMED UP")), events)
+    }
+
+    @Test
     fun `warm start does not announce warm up`() {
         val s = ThermalSession(warmUpC = 60, hotC = 100, nowMs = { 0L })
         assertEquals(listOf(emptyList<String>(), emptyList()), feed(s, listOf(75, 76)))

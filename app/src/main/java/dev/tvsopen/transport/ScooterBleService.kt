@@ -106,6 +106,28 @@ class ScooterBleService(private val context: Context) {
     private var discoveryAttempts = 0
 
     /**
+     * Fallback discovery timer, named so it can be cancelled by identity.
+     * (The previous blanket `removeCallbacksAndMessages(null)` also wiped
+     * unrelated pending work on this handler.)
+     */
+    private val discoveryFallback: Runnable = Runnable {
+        gatt?.let { startDiscovery(it) }
+    }
+
+    /**
+     * Connect watchdog: if the stack never answers `connectGatt`, the link
+     * would sit in CONNECTING forever and the reconnect loop with it.
+     */
+    private val connectTimeout: Runnable = Runnable {
+        val g = gatt
+        if (g != null && _state.value == ConnectionState.CONNECTING) {
+            Log.w(TAG, "GATT connect timed out; closing client")
+            closeGatt(g)
+            _state.value = ConnectionState.DISCONNECTED
+        }
+    }
+
+    /**
      * Whether the current link outage has already been reported.
      *
      * Guarded by [writeLock] rather than volatile: every read and write happens
@@ -167,6 +189,16 @@ class ScooterBleService(private val context: Context) {
             _state.value = ConnectionState.DISCONNECTED
             return false
         }
+        if (gatt == null) {
+            // connectGatt returned null (stack refused silently). Treating
+            // this as started left the transport in CONNECTING forever.
+            Log.w(TAG, "connectGatt returned null; treating as failure")
+            writeChar = null
+            discoveryStarted = false
+            _state.value = ConnectionState.DISCONNECTED
+            return false
+        }
+        mainHandler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS)
         return true
     }
 
@@ -330,6 +362,7 @@ class ScooterBleService(private val context: Context) {
                         return
                     }
                     Log.i(TAG, "GATT connected (status=$status)")
+                    mainHandler.removeCallbacks(connectTimeout)
                     _state.value = ConnectionState.CONNECTED
                     try {
                         // Discovery must NOT be issued while the MTU exchange is
@@ -339,15 +372,17 @@ class ScooterBleService(private val context: Context) {
                         // forever. This was invisible on the Ntorq and showed up
                         // on the first peripheral that took the MTU seriously.
                         if (g.requestMtu(Gatt.REQUESTED_MTU)) {
-                            mainHandler.postDelayed(
-                                { startDiscovery(g) },
-                                DISCOVERY_FALLBACK_MS,
-                            )
+                            mainHandler.postDelayed(discoveryFallback, DISCOVERY_FALLBACK_MS)
                         } else {
                             startDiscovery(g)
                         }
                     } catch (e: SecurityException) {
+                        // Permission revoked between connect and setup: fail
+                        // the link loudly instead of sitting CONNECTED with
+                        // no write characteristic forever.
                         Log.e(TAG, "post-connect setup refused: ${e.message}")
+                        closeGatt(g)
+                        _state.value = ConnectionState.DISCONNECTED
                     }
                 }
 
@@ -372,11 +407,24 @@ class ScooterBleService(private val context: Context) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 Log.w(TAG, "service discovery failed (status=$status)")
                 discoveryStarted = false
+                retryDiscovery(g)
                 return
             }
-            val svc = resolveVerifiedService(g)
+            val svc = try {
+                resolveVerifiedService(g)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "service resolution refused: ${e.message}")
+                closeGatt(g)
+                _state.value = ConnectionState.DISCONNECTED
+                return
+            }
             if (svc == null) {
+                // Hard failure: discovery completed and the verified service
+                // is not there. Fail the link instead of sitting CONNECTED
+                // with no write characteristic forever.
                 Log.w(TAG, "no verified SmartXonnect service on ${g.device.address}")
+                closeGatt(g)
+                _state.value = ConnectionState.DISCONNECTED
                 return
             }
             val ch = svc.getCharacteristic(UUID.fromString(Gatt.WRITE))
@@ -384,6 +432,8 @@ class ScooterBleService(private val context: Context) {
                 // Unreachable after resolveVerifiedService, but the compiler
                 // needs the check and an explicit refusal beats a crash.
                 Log.w(TAG, "write characteristic ${Gatt.WRITE} missing")
+                closeGatt(g)
+                _state.value = ConnectionState.DISCONNECTED
                 return
             }
             writeChar = ch
@@ -395,7 +445,13 @@ class ScooterBleService(private val context: Context) {
             // challenge the instant the descriptor is written, and anything
             // subscribed after that loses it. setCharacteristicNotification
             // only arms the local callback; the descriptor write follows.
-            enableNotifications(g, svc)
+            try {
+                enableNotifications(g, svc)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "notification enable refused: ${e.message}")
+                closeGatt(g)
+                _state.value = ConnectionState.DISCONNECTED
+            }
         }
 
         override fun onCharacteristicChanged(
@@ -510,17 +566,27 @@ class ScooterBleService(private val context: Context) {
     private fun startDiscovery(g: BluetoothGatt) {
         if (g !== gatt || discoveryStarted) return
         discoveryStarted = true
-        mainHandler.removeCallbacksAndMessages(null)
+        mainHandler.removeCallbacks(discoveryFallback)
         if (!discoverServices(g)) {
             discoveryStarted = false
-            // discoverServices() can answer BUSY transiently. Cancelling the
-            // fallback timer without retrying left the link CONNECTED with no
-            // write characteristic forever.
-            if (discoveryAttempts++ < DISCOVERY_RETRIES) {
-                mainHandler.postDelayed({ startDiscovery(g) }, 500L * discoveryAttempts)
-            } else {
-                Log.w(TAG, "service discovery gave up after $discoveryAttempts attempts")
-            }
+            retryDiscovery(g)
+        }
+    }
+
+    /**
+     * Bounded discovery retry shared by the synchronous refusal and the
+     * async failure callback. Exhaustion fails the link loudly: publishing
+     * CONNECTED with no write characteristic would strand every writer.
+     */
+    private fun retryDiscovery(g: BluetoothGatt) {
+        if (g !== gatt) return
+        // discoverServices() can answer BUSY transiently; retry with back-off.
+        if (discoveryAttempts++ < DISCOVERY_RETRIES) {
+            mainHandler.postDelayed({ startDiscovery(g) }, 500L * discoveryAttempts)
+        } else {
+            Log.w(TAG, "service discovery gave up after $discoveryAttempts attempts; closing link")
+            closeGatt(g)
+            _state.value = ConnectionState.DISCONNECTED
         }
     }
 
@@ -612,6 +678,9 @@ class ScooterBleService(private val context: Context) {
          */
         private const val DISCOVERY_FALLBACK_MS = 2500L
         private const val DISCOVERY_RETRIES = 3
+
+        /** How long a GATT connect may stay unanswered before it is a failure. */
+        private const val CONNECT_TIMEOUT_MS = 15_000L
 
         /** Max wait for the write characteristic after a GATT connect. */
         private const val WRITE_READY_WAIT_MS = 2_000L

@@ -48,6 +48,15 @@ class RideLog(context: Context) {
 
     private val _rides = MutableStateFlow(load())
 
+    /**
+     * Distance already recorded on a retained open ride from a previous
+     * process. Session clears its odometer baseline on every connect, so
+     * [update] receives only the new link's delta; without this base the
+     * retained ride's earlier distance was overwritten with ~0.
+     */
+    private var retainedBaseKm = 0.0
+    private var retainedRideStart: Long? = null
+
     /** Most recent first. */
     val rides: StateFlow<List<Ride>> = _rides.asStateFlow()
 
@@ -95,10 +104,18 @@ class RideLog(context: Context) {
             // was never persisted. If it is recent, keep it; if it is stale,
             // close it so the next link gets a fresh open ride instead of
             // overwriting it with its own, unrelated odometer delta.
-            if (now - open.startedAt < STALE_OPEN_RIDE_MS) return
+            if (now - open.startedAt < STALE_OPEN_RIDE_MS) {
+                if (retainedRideStart != open.startedAt) {
+                    retainedBaseKm = open.distanceKm
+                    retainedRideStart = open.startedAt
+                }
+                return
+            }
             current = listOf(open.copy(endedAt = now)) + current.drop(1)
             persist(current)
         }
+        retainedBaseKm = 0.0
+        retainedRideStart = null
         persist(listOf(Ride(now, null, 0.0)) + _rides.value)
     }
 
@@ -113,10 +130,13 @@ class RideLog(context: Context) {
         val current = _rides.value
         val open = current.firstOrNull() ?: return
         if (!open.inProgress || distanceKm < 0) return
+        // distanceKm is this link's delta; a retained ride adds its earlier
+        // recorded distance back on top (see retainedBaseKm).
+        val effectiveKm = retainedBaseKm + distanceKm
         // The UI shows tenths of a kilometre. Publishing a new list on every
         // telemetry frame made the whole More screen recompose once a second.
-        if ((distanceKm * 10).toLong() == (open.distanceKm * 10).toLong()) return
-        _rides.value = listOf(open.copy(distanceKm = distanceKm)) + current.drop(1)
+        if ((effectiveKm * 10).toLong() == (open.distanceKm * 10).toLong()) return
+        _rides.value = listOf(open.copy(distanceKm = effectiveKm)) + current.drop(1)
     }
 
     /** Closes the open ride and folds it into the running totals. */
@@ -127,9 +147,13 @@ class RideLog(context: Context) {
         // A BLE flap that produced only a few metres is not a ride; recording
         // it as "0.0 km" polluted the history and the totals.
         if (open.distanceKm < MIN_RIDE_DISTANCE_KM) {
+            retainedBaseKm = 0.0
+            retainedRideStart = null
             persist(current.drop(1))
             return
         }
+        retainedBaseKm = 0.0
+        retainedRideStart = null
         sp.edit()
             .putInt(KEY_TOTAL, totalRides + 1)
             .putString(KEY_DIST, (totalDistanceKm + open.distanceKm).toString())

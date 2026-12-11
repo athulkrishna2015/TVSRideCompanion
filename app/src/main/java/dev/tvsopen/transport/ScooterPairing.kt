@@ -124,14 +124,19 @@ class ScooterPairing(private val context: Context) {
         registered = false
     }
 
-    fun isBonded(address: String): Boolean =
+    // bondedDevices needs BLUETOOTH_CONNECT on API 31+; a revocation while
+    // the scan screen is open must degrade to "not bonded", not crash the
+    // composition on the binder thread.
+    fun isBonded(address: String): Boolean = runCatching {
         adapter?.bondedDevices?.any {
             it.address.equals(address, ignoreCase = true)
         } == true
+    }.getOrDefault(false)
 
     /** Addresses the phone has already bonded, as MAC strings. */
-    fun bondedAddresses(): Set<String> =
+    fun bondedAddresses(): Set<String> = runCatching {
         adapter?.bondedDevices?.map { it.address }?.toSet() ?: emptySet()
+    }.getOrDefault(emptySet())
 
     /**
      * Start bonding. Returns false when the platform refuses outright, e.g. the
@@ -149,7 +154,9 @@ class ScooterPairing(private val context: Context) {
             _state.value = BondState.Paired(address)
             return true
         }
-        if (device.bondState == BluetoothDevice.BOND_BONDING) {
+        val bonding = runCatching { device.bondState == BluetoothDevice.BOND_BONDING }
+            .getOrDefault(false)
+        if (bonding) {
             _state.value = BondState.Pairing
             return true
         }

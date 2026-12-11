@@ -16,6 +16,7 @@ import dev.tvsopen.transport.ConnectionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Live telemetry, derived from decoded inbound frames.
@@ -251,7 +252,7 @@ object Session {
         // old code stamped null once and "This connection" never recovered).
         // onFrame fills it from the first 0x10 that carries an odometer.
         if (isConnected && !wasConnected) {
-            _telemetry.value = _telemetry.value.copy(odometerAtConnectKm = null)
+            _telemetry.update { it.copy(odometerAtConnectKm = null) }
             thermal.reset()
             _thermalAlert.value = null
             lowFuel.reset()
@@ -379,7 +380,10 @@ object Session {
     }
 
     fun onHud(update: (HudState) -> HudState) {
-        _hud.value = update(_hud.value)
+        // Atomic RMW: the listener (main) and the bridge collector (IO)
+        // both write HUD fields; a plain read-modify-write could let a
+        // stale IO update overwrite a just-posted instruction.
+        _hud.update { update(it) }
     }
 
     /** Post or clear the active cluster alert (call/message). */

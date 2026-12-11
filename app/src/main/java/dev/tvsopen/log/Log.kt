@@ -269,14 +269,14 @@ object Log {
      * that logs should be gettable off a phone you cannot root.
      */
     private val MAC_RE = Regex("""\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b""")
-    private val HEX_PII_RE = Regex("""\b(OUT|IN)\s+5B\s+(52|53)\b.*""")
+    private val HEX_PII_RE = Regex("""\b(OUT|IN)\s+5B\s+(43|4C|4F|50|52|53|61|62|63|65)\b.*""")
 
     /**
      * The log records nav maneuver text verbatim, caller numbers and the
      * cluster MAC. An unredacted export is a route and a contact list, so
      * strip those before writing a shareable bundle.
      */
-    private fun redact(line: String): String {
+    internal fun redact(line: String): String {
         var out = MAC_RE.replace(line, "[MAC]")
         // Older logs contain raw rider-name / alert hex; scrub them too.
         out = HEX_PII_RE.replace(out) { m ->
@@ -371,6 +371,27 @@ object Log {
             lastPublishAt = 0L
             _records.value = emptyList()
             _frameCount.value = 0L
+            // The file is what export reads, so clearing only memory left
+            // every pre-clear record in the next export. Truncate the live
+            // file and drop the rotated ones, then reopen the sink.
+            writer?.let { runCatching { it.flush(); it.close() } }
+            writer = null
+            fileDir?.let { dir ->
+                (1..FILE_KEEP).forEach { i ->
+                    val name = if (i == 1) "tvsride.log" else "tvsride.$i.log"
+                    runCatching { File(dir, name).delete() }
+                }
+                runCatching {
+                    writer = PrintWriter(
+                        java.io.BufferedWriter(
+                            java.io.FileWriter(File(dir, "tvsride.log"), true),
+                        ),
+                        true,
+                    )
+                    fileBytes = 0
+                    sinceFlush = 0
+                }
+            }
         }
     }
 
@@ -475,23 +496,37 @@ object Log {
      * identical-payload collapsing alone left the full byte stream on screen
      * and in the file.
      */
+    /**
+     * Data IDs whose payload is human-readable text: caller info (0x43),
+     * plain text rows (0x4C/0x63), navigation text (0x4F/0x50), rider name
+     * (0x52), SMS (0x53) and media metadata (0x61/0x62/0x65). Their hex is
+     * plain ASCII, so logging the payload would undo every redaction
+     * applied to the higher-level log lines.
+     */
+    internal val PII_DATA_IDS: Set<Int> =
+        setOf(0x43, 0x4C, 0x4F, 0x50, 0x52, 0x53, 0x61, 0x62, 0x63, 0x65)
+
+    /**
+     * Mask a PII-bearing outbound frame's payload for logging.
+     *
+     * Keeps start byte, data id, frame length and terminator so byte-count
+     * and pacing diagnostics stay honest; overwrites only the text region.
+     * Non-text frames pass through unchanged.
+     */
+    internal fun maskPiiFrame(bytes: ByteArray): ByteArray {
+        if (bytes.size < 2) return bytes
+        if ((bytes[0].toInt() and 0xFF) != 0x5B) return bytes
+        if ((bytes[1].toInt() and 0xFF) !in PII_DATA_IDS) return bytes
+        val masked = bytes.copyOf()
+        val tag = "[REDACTED]".toByteArray()
+        for (i in 2 until minOf(19, masked.size)) {
+            masked[i] = tag.getOrNull(i - 2) ?: 0
+        }
+        return masked
+    }
+
     fun frame(direction: String, bytes: ByteArray, atMillis: Long = System.currentTimeMillis()) {
-        // 0x5B 0x52 carries the rider's name and 0x5B 0x53 carries notification
-        // text. Their hex is plain ASCII, so logging the payload would undo
-        // every redaction applied to the higher-level log lines above.
-        val logged = if (bytes.size >= 2 &&
-            (bytes[0].toInt() and 0xFF) == 0x5B &&
-            (bytes[1].toInt() and 0xFF) in setOf(0x52, 0x53)
-        ) {
-            // Keep the 20-byte frame shape so byte counts and pacing stay
-            // honest; only the payload region is overwritten.
-            val masked = bytes.copyOf()
-            val tag = "[REDACTED]".toByteArray()
-            for (i in 2 until minOf(19, masked.size)) {
-                masked[i] = tag.getOrNull(i - 2) ?: 0
-            }
-            masked
-        } else bytes
+        val logged = maskPiiFrame(bytes)
         // Read-modify-write on a StateFlow: without the lock, concurrent BLE
         // callback threads lose increments and the displayed total undercounts.
         synchronized(lock) {

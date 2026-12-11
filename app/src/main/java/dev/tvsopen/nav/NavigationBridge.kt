@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -146,7 +147,7 @@ class NavigationBridge(
         var lastTwoRows = false
 
         controlJob = scope.launch {
-            _hud.value = _hud.value.copy(active = true, navigationDataId = navigationDataId)
+            _hud.update { it.copy(active = true, navigationDataId = navigationDataId) }
             while (isActive) {
                 val step = _hud.value.instruction
                 if (step != null) {
@@ -205,11 +206,9 @@ class NavigationBridge(
                     val control = nav.copy(rows = if (twoRows) 2 else 1)
                     driver.buildNavControl(control)?.let { frame ->
                         if (sendWithRetry(frame)) {
-                            _hud.value = _hud.value.copy(
-                                framesSent = _hud.value.framesSent + 1, lastError = null,
-                            )
+                            _hud.update { it.copy(framesSent = it.framesSent + 1, lastError = null) }
                         } else {
-                            _hud.value = _hud.value.copy(lastError = "nav frame not written")
+                            _hud.update { it.copy(lastError = "nav frame not written") }
                         }
                     }
 
@@ -229,7 +228,7 @@ class NavigationBridge(
                                 lastPictogramName = pictogramName
                                 Log.i(TAG, "pictogram -> $pictogramName")
                             } else {
-                                _hud.value = _hud.value.copy(lastError = "pictogram frame not written")
+                                _hud.update { it.copy(lastError = "pictogram frame not written") }
                             }
                         }
                     }
@@ -258,7 +257,7 @@ class NavigationBridge(
                         if (sentManeuver) maneuverTick++
                         if (sentMetricsFrame) streetTick++
                         if (!sentManeuver || !sentMetricsFrame) {
-                            _hud.value = _hud.value.copy(lastError = "nav text frame not written")
+                            _hud.update { it.copy(lastError = "nav text frame not written") }
                         }
                     } else {
                         val line = if (showingMetrics) metrics else maneuver
@@ -268,7 +267,7 @@ class NavigationBridge(
                             if (showingMetrics) streetTick++ else maneuverTick++
                             showingMetrics = !showingMetrics
                         } else {
-                            _hud.value = _hud.value.copy(lastError = "nav text frame not written")
+                            _hud.update { it.copy(lastError = "nav text frame not written") }
                         }
                     }
                     lastTwoRows = twoRows
@@ -300,7 +299,7 @@ class NavigationBridge(
     }
 
     fun onInstruction(step: NavInstruction?) {
-        _hud.value = _hud.value.copy(instruction = step)
+        _hud.update { it.copy(instruction = step) }
     }
 
     private fun NavInstruction.toNavStep() = NavStep(

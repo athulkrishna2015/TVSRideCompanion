@@ -82,11 +82,11 @@ class RideService : android.app.Service() {
      * gives up. Without it a ride that starts with one drop is over.
      */
     private var reconnectJob: Job? = null
-    private var reconnectAttempt = 0
+    @Volatile private var reconnectAttempt = 0
     /** Set by [teardown] so a deliberate disconnect does not trigger a retry. */
-    private var tearingDown = false
+    @Volatile private var tearingDown = false
     /** Suppresses the old-link disconnect retry while a deliberate switch runs. */
-    private var switchingConnection = false
+    @Volatile private var switchingConnection = false
     /**
      * Held while connected, released on disconnect and on teardown.
      *
@@ -96,7 +96,7 @@ class RideService : android.app.Service() {
      * and then the link. The Doze exemption keeps the system from killing us;
      * this keeps us actually running. Partial, not full — the screen stays off.
      */
-    private var linkWakeLock: android.os.PowerManager.WakeLock? = null
+    @Volatile private var linkWakeLock: android.os.PowerManager.WakeLock? = null
 
     /** True after a CONNECTED state, so a disconnect records where the scooter was left. */
     private var hadLiveLink = false
@@ -186,12 +186,12 @@ class RideService : android.app.Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            null -> Unit
             // START_STICKY delivers a null intent after the process is killed.
             // Falling through leaves the service alive and foregrounded with no
             // link, which looks connected on the dash and never recovers. Re-open
             // the last known cluster instead; harmless when there is none.
-            else -> resumeLastConnection()
+            null -> resumeLastConnection()
+            else -> Log.w(TAG, "unknown action ${intent?.action}; ignoring")
         }
         return START_STICKY
     }
@@ -301,7 +301,7 @@ class RideService : android.app.Service() {
         // Race was added, because a miss here means the generic profile and a
         // dashboard full of `—` rather than an error. One source of truth.
         val driver = if (model.sharesNtorqProtocol()) {
-            NtorqDriver()
+            NtorqDriver(model)
         } else {
             DriverRegistry.forModel(model)
         }
@@ -427,6 +427,13 @@ class RideService : android.app.Service() {
                             // the cluster shows it on ignition, and a name saved
                             // while disconnected goes out on the next connect.
                             sendRiderNameIfConnected()
+                            // An alert that arrived while disconnected was
+                            // recorded by the alert collector but never sent:
+                            // StateFlow will not re-fire for the same value
+                            // on reconnect, so replay the current one here.
+                            ble?.let { t ->
+                                Session.alert.value?.let { alert -> sendAlert(drv, t, alert) }
+                            }
                             if (driver.capabilities.keepalive) {
                                 b.startKeepalive {
                                     DashState(
@@ -439,6 +446,12 @@ class RideService : android.app.Service() {
                         }
                         ConnectionState.DISCONNECTED -> {
                             releaseWakeLock()
+                            // Stop the bridge loops with the link: they run on
+                            // the service scope, not linkJob, so without this
+                            // they keep firing no-op writes (and hold the
+                            // stale instruction) until a later connect.
+                            b.stopKeepalive()
+                            b.stopNavigation()
                             recordParkedIfPossible()
                             notify("Disconnected")
                             scheduleReconnect(address, model)
@@ -631,6 +644,11 @@ class RideService : android.app.Service() {
         val wait = RECONNECT_DELAYS_MS[attempt]
         Log.i(TAG, "unexpected drop; reconnect ${attempt + 1}/${RECONNECT_DELAYS_MS.size} in ${wait}ms")
         reconnectJob = scope.launch {
+            // This job is no longer "pending" once it runs. Clearing the
+            // reference here lets the reschedule below succeed: otherwise
+            // scheduleReconnect sees its own still-active job and refuses,
+            // and a CONNECTING-but-stuck attempt stops all further retries.
+            if (reconnectJob === coroutineContext[Job]) reconnectJob = null
             delay(wait)
             if (ble?.state?.value == ConnectionState.CONNECTED) return@launch
             val attemptBefore = reconnectAttempt
