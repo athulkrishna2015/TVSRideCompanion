@@ -20,7 +20,7 @@ the device.
 
 ## Status
 
-Current release: **v0.3.8** (versionCode 27, 2026-12-09) —
+Current release: **v0.3.9** (versionCode 28, 2026-12-11) —
 [tagged release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.8).
 
 | Area | State |
