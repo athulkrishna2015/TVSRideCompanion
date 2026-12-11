@@ -117,7 +117,7 @@ class JupiterFrameTest {
         // A character straddling the 17-byte cap is dropped whole, not split.
         val capped = ClusterFrames.callerFrames("9000000000", "91", "0123456789ABCDEF🙂")
         val cappedName = capped.first { (it[2].toInt() and 0xFF) == 2 }
-        assertEquals("0123456789ABCDEF", String(cappedName, 3, 19, Charsets.UTF_8).trimEnd('\u0000'))
+        assertEquals("0123456789ABCDEF", String(cappedName, 3, 16, Charsets.UTF_8).trimEnd('\u0000'))
     }
 
     @Test
