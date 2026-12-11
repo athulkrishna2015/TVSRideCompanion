@@ -222,7 +222,7 @@ class NavParsingTest {
         )
         val line2 = instruction.streetLine()
         assertTrue("line 2 should carry clean ETA, was: $line2", line2.contains("ETA 3m"))
-        assertTrue("line 2 must not contain the garbled metrics head, was: $line2", !"11 40" in line2)
+        assertTrue("line 2 must not contain the garbled metrics head, was: $line2", !("11 40" in line2))
     }
 
     @Test
