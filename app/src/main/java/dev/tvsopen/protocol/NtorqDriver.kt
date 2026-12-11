@@ -30,6 +30,9 @@ data class FieldSpec(
     val signed: Boolean = false,
 ) {
     fun read(buf: ByteArray): Long? {
+        // A Long holds at most 8 bytes; longer specs assembled corruptly
+        // (shift distances mask mod 64). Refuse rather than mis-decode.
+        if (length > 8) return null
         if (offset < 0 || offset + length > buf.size) return null
         var acc = 0L
         for (i in 0 until length) {
@@ -63,7 +66,11 @@ data class FrameLayout(
     val checksumAt: Int? = 18,
 ) {
     fun decode(raw: ByteArray): DecodedFrame? {
-        if (raw.size < 20) return null
+        // Fixed-shape protocol: exactly 20 bytes with the 0xFF terminator.
+        // Accepting short/long/bad-terminator frames here let them fall
+        // through to GenericDriver and refresh freshness with garbage.
+        if (raw.size != 20) return null
+        if ((raw[19].toInt() and 0xFF) != 0xFF) return null
         val lead = raw[0].toInt() and 0xFF
         // The drivers accept 0x5A / 0x9B / 0x5B leads; rejecting anything but
         // 0x5A here degraded those frames to a framing-only GenericDriver
@@ -197,6 +204,7 @@ object NtorqFrames {
             FieldSpec(Field.INSTANTANEOUS_FUEL_ECONOMY, 9),
             FieldSpec(Field.DISTANCE_TO_EMPTY, 11, length = 2),
             FieldSpec(Field.ISS_COUNT, 15, length = 3),
+            FieldSpec(Field.END_BYTE, 19),
         ),
     )
 
@@ -250,7 +258,9 @@ object NtorqFrames {
             FieldSpec(Field.CALIBRATION_DATA_3, 7),
             FieldSpec(Field.CALIBRATION_DATA_4, 8),
             FieldSpec(Field.CHECKSUM, 9),
-            FieldSpec(Field.RESERVED, 10, length = 9),
+            // Bytes 10..18 are reserved padding in the official layout; they
+            // are not listed (a single 9-byte field cannot be read into a
+            // Long, and no consumer reads reserved bytes).
             FieldSpec(Field.END_BYTE, 19),
         ),
     )
@@ -282,8 +292,8 @@ object NtorqFrames {
             FieldSpec(Field.START_BYTE, 0),
             FieldSpec(Field.DATA_ID, 1),
             FieldSpec(Field.BYTE_1, 2),
-            FieldSpec(Field.BYTE_2, 3, length = 3),
-            FieldSpec(Field.BYTE_3, 4, length = 2),
+            FieldSpec(Field.BYTE_2, 3),
+            FieldSpec(Field.BYTE_3, 4),
             FieldSpec(Field.BYTE_4, 5),
             FieldSpec(Field.BYTE_5, 6),
             FieldSpec(Field.BYTE_6, 7),
@@ -337,19 +347,22 @@ class NtorqDriver(
      * that service, so the layout is expected to carry over — it is still the
      * first thing to verify on the Ntorq itself.
      *
-     * `textMessages` stays off: the message-row ids are transcribed but no
-     * working reference for Ntorq exists.
+     * `textMessages`/`callerId` are on: the text-row and caller builders are
+     * implemented and `RideService` sends them. `calibration` and
+     * `wifiPassword` are off: no builder or consumer exists for either.
+     * `findMyScooter` is off for the 125 Race, whose cluster has no verified
+     * find-my packet; the other Ntorq-family models carry the flag byte.
      */
     override val capabilities = Capabilities(
-        findMyScooter = true,
+        findMyScooter = model != VehicleModel.NTORQ_125_RACE,
         navigationHud = true,
-        textMessages = false,
-        callerId = false,
+        textMessages = true,
+        callerId = true,
         mediaTitle = false,
         buttonGestures = false,
         timeSync = true,
-        wifiPassword = true,
-        calibration = true,
+        wifiPassword = false,
+        calibration = false,
         // Stock Ntorq is the one family that wires the 0x6B media map
         // (`BluetoothUtil.processMusicControlsUseBtData`); Jupiter's parse path
         // only logs it. Replaying those keys is therefore Ntorq-safe.
@@ -378,23 +391,25 @@ class NtorqDriver(
 
     override fun decode(raw: ByteArray): DecodedFrame? {
         if (raw.size < 2) return null
+        // The declared start-byte gate is authoritative for layout decode:
+        // a 0x5B lead is an outbound text frame shape, not an inbound Ntorq
+        // frame, and must not decode as SM1 via the shared layout reader.
+        // It can still fall through to framing-only capture below (the
+        // cluster's 0x5B identity frame is real wire traffic), which exposes
+        // no telemetry fields.
         val dataId = raw[1].toInt() and 0xFF
-        return NtorqFrames.forDataId(dataId)?.decode(raw)
-            ?: GenericDriver(model).decode(raw)
+        val layout = if (acceptsStartId(raw[0].toInt() and 0xFF)) {
+            NtorqFrames.forDataId(dataId)
+        } else {
+            null
+        }
+        return layout?.decode(raw) ?: GenericDriver(model).decode(raw)
     }
 
     /**
-     * 20-byte plaintext keepalive, **official layout**, verified with REA
-     * against `BlePacketsProvider.returnMobilePacket`. No checksum byte.
-     *
-     * [PacketBuilder.mobileDataEnriched] carries the extra time/date/temperature
-     * fields the Jupiter report documents; it is opt-in because the official
-     * app writes zeros in that region.
-     */
-    /**
      * The keepalive, now carrying the clock.
      *
-     * `PacketBuilder.mobileData` wrote zeros at [6..9] and [12..14] where the
+     * `PacketBuilder.mobileDataLegacyNoClock` wrote zeros at [6..9] and [12..14] where the
      * official app puts hour, minute, second, AM/PM and the date. A ping every
      * two seconds that says "the time is 00:00:00" is a clock instruction, so
      * the cluster's own time was overwritten with nonsense and the dash showed

@@ -148,6 +148,8 @@ data class DashState(
     val batteryBars: Int = 0,   // 0..5
     val signalBars: Int = 0,   // 0..5
     val temperatureC: Int = 25,
+    /** False when [temperatureC] is just the default, not a real reading. */
+    val temperatureKnown: Boolean = false,
     val networkCode: Int = 0x04,
     val findMyScooter: Boolean = false,
     /** Official ping bytes [4]/[5]; unused by the enriched layout. */
@@ -185,9 +187,11 @@ object DriverRegistry {
 }
 
 /**
- * Framing-only driver: validates start/data bytes and checksum, exposes the
- * data ID, and decodes nothing model-specific. This is the honest default for
- * a model nobody has reverse engineered yet.
+ * Framing-only driver: validates the fixed 20-byte shape (start byte and
+ * terminator), exposes the data ID, and decodes nothing model-specific.
+ * This is the honest default for a model nobody has reverse engineered yet.
+ * It deliberately applies no checksum: SmartXonnect frames carry none on
+ * the paths this driver serves.
  */
 class GenericDriver(
     override val model: VehicleModel,
@@ -209,7 +213,11 @@ class GenericDriver(
             startId == StartId.B9 || startId == StartId.A9
 
     override fun decode(raw: ByteArray): DecodedFrame? {
-        if (raw.size < 3) return null
+        // Same fixed shape as every other SmartXonnect frame. Without this a
+        // truncated or unterminated frame still produced a DecodedFrame and
+        // refreshed telemetry freshness in Session.
+        if (raw.size != 20) return null
+        if ((raw[19].toInt() and 0xFF) != 0xFF) return null
         if (!acceptsStartId(raw[0].toInt() and 0xFF)) return null
         return DecodedFrame(
             startId = raw[0].toInt() and 0xFF,

@@ -211,8 +211,10 @@ object ClusterFrames {
     /**
      * `0x53` SMS notification: `[5B, 53] + text + zero pad to 17 + [FF]`.
      *
-     * Model-gated in the official app to the U388/iQube family and never sent
-     * to a Jupiter, so this is exposed but not wired to anything by default.
+     * The official app gates this frame to the U388/iQube family; whether a
+     * Jupiter cluster accepts it is unverified. `JupiterDriver.buildSms`
+     * wires it today (via `RideService`), so the gate question is tracked
+     * there, not here.
      */
     fun sms(text: String): ByteArray {
         val b = ByteArray(SIZE)
@@ -295,55 +297,19 @@ object ClusterFrames {
 
     // ---- helpers ----------------------------------------------------------
 
-    /** Truncate to at most [maxBytes] of UTF-8 without splitting a character. */
+    /**
+     * Truncate to at most [maxBytes] of UTF-8 without splitting a character.
+     *
+     * Encodes the whole string once and backs off any trailing partial
+     * sequence. (The previous per-Char loop encoded each UTF-16 surrogate
+     * half alone, turning every astral character into "??".)
+     */
     private fun truncateUtf8(text: String, maxBytes: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream(maxBytes)
-        for (ch in text) {
-            val enc = ch.toString().toByteArray(Charsets.UTF_8)
-            if (out.size() + enc.size > maxBytes) break
-            out.write(enc)
-        }
-        return out.toByteArray()
+        if (maxBytes <= 0) return ByteArray(0)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return bytes
+        var end = maxBytes
+        while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
+        return bytes.copyOf(end)
     }
-}
-
-/**
- * The maneuver pictogram catalogue, transcribed from the Jupiter navigation
- * architecture note. Ids are cluster-side values, not this app's own enum.
- *
- * This is a superset of [Pictograms]' Ntorq table: the roundabout families
- * (65-71 and 82-88) and the branch/fork/merge/exit split do not exist there.
- */
-object Maneuvers {
-    const val SHARP_LEFT = 0
-    const val SLIGHT_LEFT_ALT = 1
-    const val SLIGHT_LEFT = 2
-    const val SHARP_RIGHT = 3
-    const val SLIGHT_RIGHT_ALT = 4
-    const val SLIGHT_RIGHT = 5
-    const val U_TURN_LEFT = 6
-    const val STRAIGHT = 7
-    const val ARRIVED = 8
-    const val T_JUNCTION_LEFT = 11
-    const val T_JUNCTION_RIGHT = 12
-    const val LEFT_BRANCH = 13
-    const val RIGHT_BRANCH = 14
-    const val FORK_LEFT = 15
-    const val FORK_RIGHT = 16
-    const val MERGE_LEFT = 17
-    const val MERGE_RIGHT = 18
-    const val EXIT_LEFT = 19
-    const val EXIT_RIGHT = 20
-    const val CROSSROAD = 21
-    const val NO_ENTRY = 40
-    const val U_TURN_RIGHT = 41
-
-    // India drives on the left, so a roundabout's first exit is a left turn.
-    const val ROUNDABOUT_SLIGHT_LEFT = 65
-    const val ROUNDABOUT_SHARP_LEFT = 66
-    const val ROUNDABOUT_SLIGHT_RIGHT = 67
-    const val ROUNDABOUT_STRAIGHT = 68
-    const val ROUNDABOUT_RIGHT = 69
-    const val ROUNDABOUT_SHARP_RIGHT = 70
-    const val ROUNDABOUT_U_TURN = 71
 }

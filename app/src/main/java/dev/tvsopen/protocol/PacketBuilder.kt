@@ -72,26 +72,15 @@ object Command {
     const val INVALID_PACKET = 1
 }
 
-/** Calibration commands and ids, from `BluetoothConstants`. */
-object Calibration {
-    const val CLEAR_LOG = 0
-    const val MODIFY_PARAMS = 1
-    const val WRITE = 2
-    const val WRITE_REQUEST = 3
-    const val READ = 4
-
-    const val ID_FOLLOW_ME_HEAD_LAMP = 0
-    const val ID_TSL_ON_OFF = 1
-    const val ID_IDLE_START_STOP = 2
-}
-
 /**
  * Builds outbound frames.
  *
- * Every frame the cluster accepts is start byte, data id, a payload, a
- * checksum, and a `0xFF` terminator, padded to a fixed length. The exact
- * lengths are model-specific; the ones below follow the keepalive shape and
- * are the sizes most consistent with `BlePacketsProvider`.
+ * Every frame the cluster accepts is start byte, data id, a payload, and a
+ * `0xFF` terminator, padded to a fixed length. Most builders write no
+ * checksum (the official builder never does); the few that carry one say so
+ * in their own docs. The exact lengths are model-specific; the ones below
+ * follow the keepalive shape and are the sizes most consistent with
+ * `BlePacketsProvider`.
  */
 object PacketBuilder {
 
@@ -99,8 +88,13 @@ object PacketBuilder {
     const val MOBILE_DATA_SIZE = 20
 
     /**
-     * Keepalive — **official layout**, verified with REA against
-     * `BlePacketsProvider` in the official APK.
+     * Keepalive — **legacy layout without a clock**, transcribed from
+     * `BlePacketsProvider` in the official APK. Superseded by [Keepalive]:
+     * it writes zeros at [6..9] and [12..14], which reset the cluster clock
+     * every two seconds. Kept only as a transcription reference for the
+     * bytes that did not move; do not wire it back up.
+     *
+     * Verified with REA against `BlePacketsProvider`.
      *
      * All three official variants (`returnMobilePacket`,
      * `returnValidMobilePacket`, `returnMobilePacketWithACK`) build:
@@ -123,7 +117,7 @@ object PacketBuilder {
      * **There is no checksum byte.** The official builder never writes one.
      * The ACK variant differs only by setting [12] = 0x01.
      */
-    fun mobileData(state: DashState, ack: Boolean = false): ByteArray {
+    fun mobileDataLegacyNoClock(state: DashState, ack: Boolean = false): ByteArray {
         val b = ByteArray(MOBILE_DATA_SIZE)
         b[0] = StartId.B5.toByte()
         b[1] = OutboundId.MOBILE_DATA.toByte()
@@ -136,59 +130,6 @@ object PacketBuilder {
         b[8] = 0; b[9] = 0; b[10] = 0
         b[11] = state.networkCode.toByte()
         if (ack) b[12] = 0x01
-        b[19] = 0xFF.toByte()
-        return b
-    }
-
-    /**
-     * Keepalive — **enriched layout** used by the third-party Jupiter app.
-     *
-     * The Jupiter reverse-engineering report documents extra fields that the
-     * official app leaves zeroed:
-     *
-     * ```
-     * [2]      signal (high nibble) / battery (low nibble)
-     * [4]      temperature °C + 40
-     * [6..8]   hour, minute, second
-     * [9]      AM/PM
-     * [11]     network type
-     * [12..14] day, month, year mod 100
-     * [17]     find-my-scooter flag
-     * [18]     checksum
-     * ```
-     *
-     * That app drives real hardware, so the cluster tolerates this shape — but
-     * it is **not** the official format, and it writes a checksum at [18] where
-     * the official app writes zero. Prefer [mobileData] until a capture shows
-     * the Ntorq needs time sync or a working find-my flag.
-     */
-    fun mobileDataEnriched(state: DashState, findMeByteIndex: Int = 17): ByteArray {
-        val b = ByteArray(MOBILE_DATA_SIZE)
-        b[0] = StartId.B5.toByte()
-        b[1] = OutboundId.MOBILE_DATA.toByte()
-
-        b[2] = (((state.signalBars and 0x0F) shl 4) or (state.batteryBars and 0x0F)).toByte()
-        b[3] = 0
-        b[4] = (state.temperatureC + 40).toByte()
-
-        val cal = java.util.Calendar.getInstance()
-        var hour = cal.get(java.util.Calendar.HOUR)
-        if (hour == 0) hour = 12
-        b[5] = 0
-        b[6] = hour.toByte()
-        b[7] = cal.get(java.util.Calendar.MINUTE).toByte()
-        b[8] = cal.get(java.util.Calendar.SECOND).toByte()
-        b[9] = if (cal.get(java.util.Calendar.AM_PM) == java.util.Calendar.PM) 1 else 0
-
-        b[10] = 0
-        b[11] = state.networkCode.toByte()
-        b[12] = cal.get(java.util.Calendar.DAY_OF_MONTH).toByte()
-        b[13] = (cal.get(java.util.Calendar.MONTH) + 1).toByte()
-        b[14] = (cal.get(java.util.Calendar.YEAR) % 100).toByte()
-        b[15] = 0
-        b[16] = 0
-        b[findMeByteIndex] = if (state.findMyScooter) 1 else 0
-        b[18] = Checksum.compute(b, 18)
         b[19] = 0xFF.toByte()
         return b
     }
@@ -250,10 +191,12 @@ object PacketBuilder {
         if (remaining <= 0) remaining = d
         putUInt24(b, 6, remaining.coerceIn(0, 0xFFFFFF))
 
-        b[9] = nav.pictogram.toByte()
+        b[9] = nav.pictogram.coerceIn(0, 0xFF).toByte()
         // Upstream hardcodes one text row, but NavStep carries the count, so use
         // it. Ignoring the field made "rows" a lie that no caller could correct.
-        b[10] = nav.rows.coerceIn(1, 0xFF).toByte()
+        // The wire value is a row count, 1 or 2; clamp to that domain instead
+        // of letting a stray 3..255 reach the cluster.
+        b[10] = nav.rows.coerceIn(1, 2).toByte()
         b[11] = if (nav.active) 1 else 0
         // [12..18] remain zero
         b[19] = 0xFF.toByte()
@@ -368,14 +311,19 @@ object PacketBuilder {
     private fun truncateToBytes(text: String, maxBytes: Int): String {
         val sb = StringBuilder()
         var used = 0
-        for (ch in text) {
-            val size = ch.toString().toByteArray(Charsets.UTF_8).size
-            // `>=` rather than `>`: the official helper packs 17 *bytes* into a
-            // 17-character field, so a multi-byte character would overrun and
-            // corrupt the trailing terminator. Never exceed the budget.
+        var i = 0
+        while (i < text.length) {
+            // Iterate code points, not UTF-16 chars: encoding a lone
+            // surrogate half yields '?' per half, mangling astral characters.
+            val s = String(Character.toChars(text.codePointAt(i)))
+            val size = s.toByteArray(Charsets.UTF_8).size
+            // The official helper packs 17 *bytes* into a 17-character field,
+            // so a multi-byte character would overrun and corrupt the
+            // trailing terminator. Never exceed the budget.
             if (used + size > maxBytes) break
-            sb.append(ch)
+            sb.append(s)
             used += size
+            i += s.length
         }
         return sb.toString()
     }
@@ -450,7 +398,14 @@ object PacketBuilder {
      */
     fun riderName(name: String): ByteArray = textRow(OutboundId.RIDER_NAME, name)
 
-    /** Caller info: number, name and a category/state byte. */
+    /**
+     * Caller info text row: number and name.
+     *
+     * [state] is accepted for interface symmetry with the other drivers but
+     * is **not encoded**: the Ntorq caller row is a plain text row with no
+     * call-state byte, so ringing, idle and ended differ only in the text
+     * sent (clearing uses a blank row, see `RideService.sendCallEnded`).
+     */
     fun callerInfo(number: String, name: String?, state: Int = Command.CALL_RINGING): ByteArray {
         val text = if (name.isNullOrBlank()) number else "$name · $number"
         return textRow(OutboundId.CALLER, text)
@@ -465,21 +420,6 @@ object PacketBuilder {
      * row anyway. The `VEHICLE_MODE = 0x52` constant went with it: the official
      * vehicle-control frame leads with `0x5A`, a different namespace.
      */
-
-    /** Calibration write, per the `NtorqCalibrationResponse` layout. */
-    fun calibration(command: Int, id: Int, data: ByteArray): ByteArray {
-        val b = ByteArray(MOBILE_DATA_SIZE)
-        b[0] = StartId.A5.toByte()
-        b[1] = 0x37
-        b[2] = command.toByte()
-        b[3] = id.toByte()
-        b[4] = data.size.toByte()
-        // ByteArray.take() returns List<Byte>, which has no copyInto — convert first.
-        data.take(4).toByteArray().copyInto(b, destinationOffset = 5)
-        b[9] = Checksum.compute(b, 9)
-        b[19] = 0xFF.toByte()
-        return b
-    }
 
     // ---- big-endian helpers ----
     //

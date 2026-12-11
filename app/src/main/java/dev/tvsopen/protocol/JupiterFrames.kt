@@ -207,8 +207,12 @@ class JupiterDriver(
     override fun decode(raw: ByteArray): DecodedFrame? {
         if (raw.size < 2) return null
         val dataId = raw[1].toInt() and 0xFF
-        return JupiterFrames.forDataId(dataId)?.decode(raw)
-            ?: GenericDriver(model).decode(raw)
+        val layout = if (acceptsStartId(raw[0].toInt() and 0xFF)) {
+            JupiterFrames.forDataId(dataId)
+        } else {
+            null
+        }
+        return layout?.decode(raw) ?: GenericDriver(model).decode(raw)
     }
 
     /**
@@ -220,7 +224,12 @@ class JupiterDriver(
         val ping = Keepalive.build(
             state = state,
             overspeedLimitKph = 120,
-            ambientTempC = state.temperatureC,
+            // Unknown temperature must not claim the DashState default of
+            // 25 °C on the wire: the Jupiter sender writes 40 (0 °C) then.
+            ambientTempC = if (state.temperatureKnown) state.temperatureC else null,
+            ambientUnknownByte = 40,
+            byte5 = 0,
+            networkCode = state.networkCode,
         )
         // The Ntorq keepalive carries no checksum (byte 18 is zero in the
         // official builder). The Jupiter spec says every outbound frame does,

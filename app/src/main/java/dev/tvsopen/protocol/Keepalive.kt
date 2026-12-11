@@ -94,6 +94,21 @@ object Keepalive {
          * i.e. 40, when unknown) there.
          */
         ambientTempC: Int? = null,
+        /**
+         * Byte 5. The Ntorq (U399) sender writes 2; the Jupiter sender
+         * writes 0 there.
+         */
+        byte5: Int = 2,
+        /**
+         * Byte 11 network type. Null leaves the byte zero (the Ntorq
+         * transcription); the Jupiter sender carries [DashState.networkCode].
+         */
+        networkCode: Int? = null,
+        /**
+         * Byte 4 value used when [ambientTempC] is null. The Jupiter sender
+         * writes 40 (0 °C + 40) for "unknown"; the Ntorq builder writes 0.
+         */
+        ambientUnknownByte: Int = 0,
         /** Injectable for tests; defaults to the device's current time. */
         calendar: Calendar = Calendar.getInstance(),
     ): ByteArray {
@@ -104,8 +119,9 @@ object Keepalive {
         b[2] = packSignalBattery(state.signalBars, state.batteryBars)
         b[3] = overspeedLimitKph.coerceIn(0, 255).toByte()
 
-        b[4] = ambientTempC?.let { (it.coerceIn(-40, 215) + 40).toByte() } ?: 0
-        b[5] = 2
+        b[4] = ambientTempC?.let { (it.coerceIn(-40, 215) + 40).toByte() }
+            ?: ambientUnknownByte.coerceIn(0, 255).toByte()
+        b[5] = byte5.coerceIn(0, 255).toByte()
 
         // The clock. This block is the entire point of the rewrite.
         b[6] = hour12(calendar).toByte()
@@ -113,8 +129,8 @@ object Keepalive {
         b[8] = calendar.get(Calendar.SECOND).toByte()
         b[9] = if (calendar.get(Calendar.AM_PM) == Calendar.AM) 0 else 1
 
-        b[10] = missedCalls.coerceAtLeast(0).toByte()
-        b[11] = 0
+        b[10] = missedCalls.coerceIn(0, 255).toByte()
+        b[11] = (networkCode ?: 0).coerceIn(0, 255).toByte()
 
         b[12] = calendar.get(Calendar.DAY_OF_MONTH).toByte()
         b[13] = (calendar.get(Calendar.MONTH) + 1).toByte()

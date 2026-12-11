@@ -221,9 +221,16 @@ class NavigationBridge(
                     val pictogramName = Pictograms.label(nav.pictogram)
                     if (pictogramName != lastPictogramName) {
                         driver.buildPictogram(pictogramName)?.let { frame ->
-                            ble.write(frame)
-                            lastPictogramName = pictogramName
-                            Log.i(TAG, "pictogram -> $pictogramName")
+                            // Only poison the sent-name cache on success: a
+                            // failed write (brief disconnect) must retry on
+                            // the next tick, not stick on the previous glyph
+                            // for the whole leg.
+                            if (ble.write(frame)) {
+                                lastPictogramName = pictogramName
+                                Log.i(TAG, "pictogram -> $pictogramName")
+                            } else {
+                                _hud.value = _hud.value.copy(lastError = "pictogram frame not written")
+                            }
                         }
                     }
 
@@ -240,20 +247,33 @@ class NavigationBridge(
                         // line 1 from the control frame itself, so the text line
                         // must be the instruction, matching the manual's
                         // "AFTER 900m / TAKE RIGHT" layout.
-                        driver.buildNavText(nav.copy(streetName = maneuver))?.let { ble.write(it) }
-                        driver.buildNavTextSecondary(
+                        val sentManeuver = driver.buildNavText(nav.copy(streetName = maneuver))
+                            ?.let { ble.write(it) } == true
+                        val sentMetricsFrame = driver.buildNavTextSecondary(
                             nav.copy(streetName = metrics),
-                        )?.let { ble.write(it) }
+                        )?.let { ble.write(it) } == true
+                        // Advance a line's rolling window only when its frame
+                        // actually went out; a dropped write must not skip a
+                        // window on the cluster.
+                        if (sentManeuver) maneuverTick++
+                        if (sentMetricsFrame) streetTick++
+                        if (!sentManeuver || !sentMetricsFrame) {
+                            _hud.value = _hud.value.copy(lastError = "nav text frame not written")
+                        }
                     } else {
                         val line = if (showingMetrics) metrics else maneuver
-                        driver.buildNavText(nav.copy(streetName = line))?.let { ble.write(it) }
-                        showingMetrics = !showingMetrics
+                        val sent = driver.buildNavText(nav.copy(streetName = line))
+                            ?.let { ble.write(it) } == true
+                        if (sent) {
+                            if (showingMetrics) streetTick++ else maneuverTick++
+                            showingMetrics = !showingMetrics
+                        } else {
+                            _hud.value = _hud.value.copy(lastError = "nav text frame not written")
+                        }
                     }
                     lastTwoRows = twoRows
-                    maneuverTick++
-                    streetTick++
                 }
-                delay(if (lastTwoRows || showingMetrics) controlIntervalMs else textSwapIntervalMs)
+                delay(if (lastTwoRows) controlIntervalMs else textSwapIntervalMs)
             }
         }
     }

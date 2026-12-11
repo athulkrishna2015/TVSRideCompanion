@@ -32,7 +32,7 @@ internal object ArrowGridClassifier {
         var best = 0
         var run = 0
         for (i in from..to) {
-            if (counts[i] in 1..2) {
+            if (counts[i] in 1..3) {
                 run++
                 if (run > best) best = run
             } else {
@@ -58,10 +58,15 @@ internal object ArrowGridClassifier {
                 if (r > 170 && g > 170 && b > 170) points.add(x to y)
             }
         }
-        if (points.size < 6) return null
+        // Fall back to every opaque pixel when there is no near-white arrow
+        // (dark or coloured glyph). The size check must come after this
+        // selection, not before: the previous order returned null here and
+        // made the fallback unreachable.
         val opaque = ArrayList<Pair<Int, Int>>(size * size)
-        for (y in 0 until size) {
-            for (x in 0 until size) if ((argb[y * size + x] ushr 24) >= 48) opaque.add(x to y)
+        if (points.size < 6) {
+            for (y in 0 until size) {
+                for (x in 0 until size) if ((argb[y * size + x] ushr 24) >= 48) opaque.add(x to y)
+            }
         }
         val pts = if (points.size >= 6) points else opaque
         if (pts.size < 6) return null

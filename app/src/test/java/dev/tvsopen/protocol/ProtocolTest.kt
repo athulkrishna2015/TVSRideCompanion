@@ -116,7 +116,7 @@ class ProtocolTest {
         // Header, terminator and the zero tail, which are unchanged. The clock
         // bytes are no longer zero and are covered by KeepaliveClockTest; this
         // test keeps the parts of the frame that did not move honest.
-        val p = PacketBuilder.mobileData(
+        val p = PacketBuilder.mobileDataLegacyNoClock(
             DashState(0L, batteryBars = 3, signalBars = 2, networkCode = 0x04),
         )
         assertEquals(20, p.size)
@@ -192,11 +192,16 @@ class ProtocolTest {
     }
 
     @Test
-    fun `rows field reaches the wire`() {
+    fun `rows field reaches the wire clamped to the 1-2 domain`() {
         val p = PacketBuilder.navigationControl(
             NavStep(100, 1, 100, 0, "", rows = 3),
         )
-        assertEquals(3, p[10].toInt())
+        assertEquals(2, p[10].toInt())
+        val q = PacketBuilder.navigationControl(
+            NavStep(100, 1, 100, 300, "", rows = 0),
+        )
+        assertEquals(1, q[10].toInt())
+        assertEquals(255, q[9].toInt() and 0xFF) // pictogram clamped, not wrapped
     }
 
     @Test

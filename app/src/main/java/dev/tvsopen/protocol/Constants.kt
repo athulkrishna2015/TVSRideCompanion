@@ -21,42 +21,6 @@ object StartId {
     const val A9 = 0x9A
 }
 
-/** Data-ID (byte 1) catalogue. `FrameConstants.DataId`. */
-object DataId {
-    const val PING = 0x4A          // outbound "mobile data" keepalive
-    const val ODOMETER_FUEL = 0x10 // speed/odo/fuel/call-cmd bundle
-    const val SERVICE = 0x11
-    const val BATTERY_PCT = 0x13
-    const val IGNITION = 0x18      // only broadcast with ignition ON
-    const val ECONOMY = 0x19       // economy + distance-to-empty
-    const val WIFI_PASSWORD = 0x29
-    const val RANGE_37 = 0x37
-    const val MUSIC = 0x54         // cluster button -> media
-    const val DIALER = 0x6B        // answer/reject from cluster
-    const val RANGE_6D = 0x6D
-    const val RANGE_7D = 0x7D      // present in DataFrameType, absent from DataId
-    const val RANGE_9D = 0x9D
-    const val CHALLENGE = 0xF2     // inbound handshake challenge
-
-    /** Outbound navigation control. Not in DataId — it is a phone->cluster frame. */
-    const val NAV_CONTROL = 0x4E
-    const val NAV_TEXT = 0x4F
-    const val NAV_TEXT_ALT = 0x50
-
-    /** Outbound plain-text rows (caller ID, song title, notifications). */
-    const val MESSAGE_ROW1 = 0x4C
-    const val MESSAGE_ROW2 = 0x63
-
-    /** Handshake response. */
-    const val CHALLENGE_RESPONSE = 0xF1
-
-    fun isKnown(id: Int): Boolean = when (id) {
-        0x06, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x18, 0x19, 0x23,
-        0x29, 0x37, 0x54, 0x6B, 0x6D, 0x7D, 0x9D, 0xF2 -> true
-        else -> false
-    }
-}
-
 /**
  * Semantic field vocabulary. `FrameParameterType` in the official app carries
  * 131 of these; they are the byte-offset *meanings* the cluster attaches to

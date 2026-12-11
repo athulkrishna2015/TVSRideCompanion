@@ -199,4 +199,36 @@ class NavParsingTest {
         )
         assertEquals(700, p.distanceMeters)
     }
+
+    @Test
+    fun `tvs trip metrics in text are not taken as the street`() {
+        // TVS puts the street inside the title and trip metrics in text.
+        // Taking the metrics as the street garbled line 2 and reset its
+        // rolling tick on every repost.
+        val p = NavParsing.parse(
+            title = "Turn left onto Hill View Road",
+            text = "2.32 km • 3 min • 11:40 AM ETA",
+            bigText = "",
+            subText = "",
+            nowMinutes = 11 * 60 + 37,
+        )
+        assertEquals("Turn left onto Hill View Road", p.maneuver)
+        assertEquals("", p.street)
+        assertEquals(0, p.pictogram)
+        val instruction = NavInstruction(
+            title = p.maneuver, street = p.street,
+            distanceMeters = p.distanceMeters, etaMinutes = p.etaMinutes,
+            pictogram = p.pictogram, provider = "com.tvsm.connect",
+        )
+        val line2 = instruction.streetLine()
+        assertTrue("line 2 should carry clean ETA, was: $line2", line2.contains("ETA 3m"))
+        assertTrue("line 2 must not contain the garbled metrics head, was: $line2", !"11 40" in line2)
+    }
+
+    @Test
+    fun `clock eta accepts trailing ETA word and 24 hour clocks`() {
+        assertEquals(196, NavParsing.minutesUntilClock("4:16 PM ETA", 13 * 60))
+        assertEquals(150, NavParsing.minutesUntilClock("23:30", 21 * 60))
+        assertEquals(30, NavParsing.minutesUntilClock("9:30 PM", ninePm))
+    }
 }

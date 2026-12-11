@@ -24,7 +24,9 @@ class ModelDefaultsTest {
     @Test
     fun `the exit pictogram rule is reachable`() {
         // The generic roundabout rule used to be first and shadowed this one.
-        assertEquals(65, ManeuverResolver.fromText("Take the second exit at the roundabout"))
+        // Regression: the first-exit rule's bare "exit ... roundabout"
+        // alternative then swallowed the ordinal and also returned 65.
+        assertEquals(66, ManeuverResolver.fromText("Take the second exit at the roundabout"))
         assertEquals(65, ManeuverResolver.fromText("First exit"))
         assertEquals(68, ManeuverResolver.fromText("At the roundabout"))
     }

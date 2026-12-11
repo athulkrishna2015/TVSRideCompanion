@@ -122,6 +122,34 @@ class KeepaliveClockTest {
     }
 
     @Test
+    fun `byte 5 and network byte follow the per-model parameters`() {
+        val cal = at(2026, 10, 13, 13, 35, 19)
+        val ntorq = Keepalive.build(DashState(0), calendar = cal)
+        assertEquals(2, ntorq[5].toInt()) // Ntorq U399 sender
+        assertEquals(0, ntorq[11].toInt())
+        val jupiter = Keepalive.build(
+            DashState(0),
+            byte5 = 0,
+            networkCode = 0x04,
+            ambientUnknownByte = 40,
+            calendar = cal,
+        )
+        assertEquals(0, jupiter[5].toInt())
+        assertEquals(0x04, jupiter[11].toInt())
+        assertEquals(40, jupiter[4].toInt())
+    }
+
+    @Test
+    fun `missed calls clamp instead of wrapping`() {
+        val b = Keepalive.build(
+            DashState(0),
+            missedCalls = 300,
+            calendar = at(2026, 10, 13, 13, 35, 19),
+        )
+        assertEquals(255, b[10].toInt() and 0xFF)
+    }
+
+    @Test
     fun `the old layout is not silently still in use`() {
         // Pinned so the bug cannot come back as a quiet revert: every one of
         // these was a zero byte that carried real information.

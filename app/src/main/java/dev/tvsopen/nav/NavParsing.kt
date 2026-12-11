@@ -23,6 +23,7 @@
 package dev.tvsopen.nav
 
 import dev.tvsopen.protocol.ManeuverResolver
+import java.util.Locale
 
 /** Result of reading one navigation notification. */
 data class ParsedNav(
@@ -86,9 +87,13 @@ object NavParsing {
         RegexOption.IGNORE_CASE,
     )
 
-    /** Arrival clock, including Spanish `Llegada: 11:53 a.m.` with narrow spaces. */
+    /**
+     * Arrival clock, including Spanish `Llegada: 11:53 a.m.` with narrow
+     * spaces, a trailing `ETA` after the meridiem (`4:16 AM ETA`), and
+     * 24-hour clocks (`23:30`, no meridiem).
+     */
     private val CLOCK_RE = Regex(
-        """^\s*(?:(?:Llegada|ETA)\s*:?\s*)?(\d{1,2}):(\d{2})[\s\u00A0\u202F]*([AaPp])\.?[Mm]\.?\s*$""",
+        """^\s*(?:(?:Llegada|ETA)\s*:?\s*)?(\d{1,2}):(\d{2})(?:[\s\u00A0\u202F]*([AaPp])\.?[Mm]\.?)?(?:\s+ETA)?\s*$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -117,7 +122,15 @@ object NavParsing {
         val distance = extractDistance(title, text, bigText, subText)
             .takeIf { it >= 0 }
             ?: distanceFromProgress(progress, progressMax)
-        val street = text.ifBlank { bigText }.ifBlank { subText }
+        // The TVS provider puts trip metrics ("2.32 km • 3 min • 11:40 AM
+        // ETA") in `text` and the street inside the title maneuver. Taking
+        // the metrics as the street garbled line 2 ("2 32 km 3 mi...") and
+        // reset its rolling tick on every repost, because the remaining-
+        // distance digits change constantly. A metrics-shaped field is not
+        // a street; skip it and let the line carry ETA/distance only.
+        val street = listOf(text, bigText, subText)
+            .firstOrNull { it.isNotBlank() && !isTripMetrics(it) }
+            .orEmpty()
         // Having found the distance in the title, do not then display the title
         // as the maneuver: "550 m" is not an instruction.
         val maneuver = title.trim().takeUnless { isDistanceOnly(it) }.orEmpty()
@@ -140,7 +153,7 @@ object NavParsing {
             if (t.isNullOrBlank()) continue
             val m = DISTANCE_RE.find(t) ?: continue
             val value = parseNumber(m.groupValues[1]) ?: continue
-            return when (m.groupValues[2].lowercase()) {
+            return when (m.groupValues[2].lowercase(Locale.ROOT)) {
                 "km" -> (value * 1000).toInt()
                 "mi" -> (value * 1609).toInt()
                 "ft" -> (value * 0.3048).toInt()
@@ -176,7 +189,7 @@ object NavParsing {
             val total = ETA_RE.findAll(t)
                 .mapNotNull { m ->
                     val n = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
-                    when (m.groupValues[2].lowercase()) {
+                    when (m.groupValues[2].lowercase(Locale.ROOT)) {
                         "hr", "hrs", "hour", "hours", "hora", "horas", "h" -> n * 60
                         else -> n
                     }
@@ -199,6 +212,20 @@ object NavParsing {
      * and discard the maneuver. Requiring index 0 as well is what separates
      * them.
      */
+    /**
+     * True when [s] is a whole trip-metrics string (`2.32 km • 3 min •
+     * 11:40 AM ETA`) rather than a street name: it starts with a digit and
+     * carries both an ETA marker and a distance or duration unit. Street
+     * names that happen to start with a number ("5th Avenue") have no ETA
+     * marker and stay streets.
+     */
+    fun isTripMetrics(s: String): Boolean {
+        val t = s.trim()
+        if (t.isEmpty() || !t[0].isDigit()) return false
+        if (!t.contains("ETA", ignoreCase = true)) return false
+        return DISTANCE_RE.containsMatchIn(t) || ETA_RE.containsMatchIn(t)
+    }
+
     fun isDistanceOnly(s: String): Boolean {
         val t = s.trim()
         if (t.isEmpty()) return true

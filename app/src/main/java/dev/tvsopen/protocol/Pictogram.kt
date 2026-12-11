@@ -111,7 +111,7 @@ object Pictograms {
 
     fun forId(id: Int): Pictogram? = byId[id] ?: if (id == U_TURN_LEGACY.id) U_TURN_LEGACY else null
 
-    fun label(id: Int): String = forId(id)?.label ?: "turn_left"
+    fun label(id: Int): String = forId(id)?.label ?: "continue_straight"
 
     /** Known ids, for the calibration UI to enumerate. */
     val ids: List<Int> = (ALL.map { it.id } + U_TURN_LEGACY.id).distinct().sorted()
@@ -135,19 +135,25 @@ object ManeuverResolver {
             "u[- ]?turn|make a u|vuelta en u|giro en u|cambio de sentido|\\bretorno\\b",
             RegexOption.IGNORE_CASE,
         ) to Pictograms.U_TURN_LEGACY.id,
-        // Specific exit rules first: the generic roundabout rule below matches
-        // "second exit at the roundabout" and would otherwise win.
-        Regex(
-            "\\bexit\\b.*\\broundabout\\b|\\broundabout\\b.*\\b(?:first|1st)\\s+exit\\b|\\bfirst exit\\b|\\bprimera salida\\b|\\b1\\.?a? salida\\b",
-            RegexOption.IGNORE_CASE,
-        ) to 65,
-        Regex("\\broundabout\\b.*\\b(?:second|2nd)\\s+exit\\b", RegexOption.IGNORE_CASE) to 66,
-        Regex("\\broundabout\\b.*\\b(?:third|3rd)\\s+exit\\b|\\b(?:third|3rd)\\s+exit\\b.*\\broundabout\\b", RegexOption.IGNORE_CASE) to 67,
+        // Ordinal roundabout exits before the first-exit rule: its bare
+        // "exit ... roundabout" alternative used to swallow every ordinal
+        // ("Take the second exit at the roundabout" resolved to 65).
+        Regex("\\broundabout\\b.*\\b(?:second|2nd)\\s+exit\\b|\\b(?:second|2nd)\\s+exit\\b.*\\broundabout\\b|\\bsegunda salida\\b", RegexOption.IGNORE_CASE) to 66,
+        Regex("\\broundabout\\b.*\\b(?:third|3rd)\\s+exit\\b|\\b(?:third|3rd)\\s+exit\\b.*\\broundabout\\b|\\btercera salida\\b", RegexOption.IGNORE_CASE) to 67,
         Regex("\\broundabout\\b.*\\b(?:fourth|4th)\\s+exit\\b|\\b(?:fourth|4th)\\s+exit\\b.*\\broundabout\\b", RegexOption.IGNORE_CASE) to 68,
         Regex("\\broundabout\\b.*\\b(?:fifth|5th)\\s+exit\\b|\\b(?:fifth|5th)\\s+exit\\b.*\\broundabout\\b", RegexOption.IGNORE_CASE) to 69,
         Regex("\\broundabout\\b.*\\b(?:sixth|6th)\\s+exit\\b|\\b(?:sixth|6th)\\s+exit\\b.*\\broundabout\\b", RegexOption.IGNORE_CASE) to 70,
         Regex("\\broundabout\\b.*\\b(?:seventh|7th)\\s+exit\\b|\\b(?:seventh|7th)\\s+exit\\b.*\\broundabout\\b", RegexOption.IGNORE_CASE) to 71,
+        Regex(
+            "\\broundabout\\b.*\\b(?:first|1st)\\s+exit\\b|\\bfirst exit\\b|\\bprimera salida\\b|\\b1\\.?a? salida\\b",
+            RegexOption.IGNORE_CASE,
+        ) to 65,
         Regex("\\broundabout\\b|\\brotonda\\b|\\bglorieta\\b", RegexOption.IGNORE_CASE) to 68,
+        // Fork-with-side before the generic slight/left rules below: "At the
+        // fork, keep left" is a fork manoeuvre (15), not a slight left (2).
+        Regex("\\bfork\\b.*\\bleft\\b|\\bbifurcacion\\b.*\\bizquierda\\b", RegexOption.IGNORE_CASE) to 15,
+        Regex("\\bfork\\b.*\\bright\\b|\\bbifurcacion\\b.*\\bderecha\\b", RegexOption.IGNORE_CASE) to 16,
+        Regex("\\bfork\\b|\\bbifurcacion\\b", RegexOption.IGNORE_CASE) to 15,
         Regex(
             "\\bsharp left\\b|\\bmuy a la izquierda\\b|\\bgiro cerrado a la izquierda\\b",
             RegexOption.IGNORE_CASE,
@@ -167,14 +173,16 @@ object ManeuverResolver {
         Regex("\\bmerge\\b.*\\bleft\\b", RegexOption.IGNORE_CASE) to 22,
         Regex("\\bmerge\\b.*\\bright\\b", RegexOption.IGNORE_CASE) to 24,
         Regex("\\bmerge\\b|\\bincorporate\\b", RegexOption.IGNORE_CASE) to 14,
-        Regex("\\bturn left\\b|\\bleft\\b|\\bgira a la izquierda\\b|\\bizquierda\\b", RegexOption.IGNORE_CASE) to 0,
-        Regex("\\bturn right\\b|\\bright\\b|\\bgira a la derecha\\b|\\bderecha\\b", RegexOption.IGNORE_CASE) to 3,
-        Regex("\\bearlier\\b|\\bexit\\b|\\btoma la salida\\b|\\bsal por\\b|\\bsalida\\b", RegexOption.IGNORE_CASE) to 9,
-        Regex("\\bfork\\b|\\bbifurcacion\\b", RegexOption.IGNORE_CASE) to 15,
+        // Destination and exit before the generic left/right rules below:
+        // "Destination is on the left" is an arrival (8), not a turn (0), and
+        // "Exit on the left" is an exit (9), not a turn (0).
         Regex(
             "\\barrive|\\bdestination\\b|\\byou have arrived\\b|\\bhas llegado\\b|\\bllegaras\\b|\\bdestino\\b",
             RegexOption.IGNORE_CASE,
         ) to 8,
+        Regex("\\bearlier\\b|\\bexit\\b|\\btoma la salida\\b|\\bsal por\\b|\\bsalida\\b", RegexOption.IGNORE_CASE) to 9,
+        Regex("\\bturn left\\b|\\bleft\\b|\\bgira a la izquierda\\b|\\bizquierda\\b", RegexOption.IGNORE_CASE) to 0,
+        Regex("\\bturn right\\b|\\bright\\b|\\bgira a la derecha\\b|\\bderecha\\b", RegexOption.IGNORE_CASE) to 3,
         Regex("\\bhead\\s+northeast\\b", RegexOption.IGNORE_CASE) to 51,
         Regex("\\bhead\\s+southeast\\b", RegexOption.IGNORE_CASE) to 53,
         Regex("\\bhead\\s+southwest\\b", RegexOption.IGNORE_CASE) to 55,

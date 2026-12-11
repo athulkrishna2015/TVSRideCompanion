@@ -195,15 +195,23 @@ class MapsNotificationListener : NotificationListenerService() {
         Log.d(TAG, "notification posted category=$category ongoing=$ongoing")
 
         // Trust known maps packages and explicit navigation extras. For unknown
-        // packages, require CATEGORY_NAVIGATION as well as distance-like content:
-        // the loose "ongoing + has text + distance >= 0" fallback misfires on
-        // non-nav notifications whose text contains time units that look like
-        // metres (e.g. a system charging notification "1 h 13 m until full"
-        // parses "13 m" as 13 metres and was mirrored as a turn).
+        // packages, require a structural navigation marker (the same test the
+        // watchdog uses: category, navigation channel id, or nav extras on an
+        // ongoing notification) as well as distance-like content: the loose
+        // "ongoing + has text + distance >= 0" fallback misfires on non-nav
+        // notifications whose text contains time units that look like metres
+        // (e.g. a system charging notification "1 h 13 m until full" parses
+        // "13 m" as 13 metres and was mirrored as a turn).
         val hasNavExtras = extras.containsKey("android.app.extra.MAPS_MODE") ||
             extras.containsKey("navigation.mode")
+        val structuralNav = NavWatchdogPolicy.isLiveNavNotification(
+            ongoing = ongoing,
+            category = category,
+            channelId = n.notification?.channelId,
+            hasNavExtras = hasNavExtras,
+        )
         val looksLikeNav = pkg in allowedPackages() || hasNavExtras ||
-            (ongoing && category == Notification.CATEGORY_NAVIGATION &&
+            (structuralNav &&
                 title.isNotEmpty() && (text.isNotEmpty() || bigText.isNotEmpty()) &&
                 distance >= 0)
 
@@ -212,7 +220,10 @@ class MapsNotificationListener : NotificationListenerService() {
             // large icon, not as readable text. Read it so the cluster gets a
             // real pictogram instead of "GO". Text-keyword resolution still
             // wins when the provider supplies an instruction.
-            val grid = if (pkg == GOOGLE_MAPS) {
+            // Render the icon only when text resolution found no pictogram:
+            // reading it on every post (Maps reposts every ~10 s) wasted
+            // main-thread bitmap work whenever the result was discarded.
+            val grid = if (pkg == GOOGLE_MAPS && parsed.pictogram == null) {
                 runCatching { NavIconReader.read(applicationContext, n.notification?.getLargeIcon()) }
                     .getOrNull()
             } else null
@@ -294,6 +305,16 @@ class MapsNotificationListener : NotificationListenerService() {
         // Replacing a usable step with it blanks the cluster until the next
         // post; keep the live turn instead.
         if (parsed.distanceMeters < 0 && Session.hud.value.active) {
+            // Still bookkeeping evidence the route is alive: track the new
+            // key/package and cancel any pending clear, or the removal of
+            // this repost would not match activeNavKey and clearing would
+            // fall back to the slow watchdog path. The step timestamp is
+            // deliberately not refreshed: a distance-less repost is not a
+            // fresh step, and the 60 s watchdog remains the authority.
+            activeNavKey = key
+            activeNavPackage = pkg
+            pendingClear?.let { handler.removeCallbacks(it) }
+            pendingClear = null
             Log.i(TAG, "ignoring distance-less nav repost")
             return
         }
@@ -444,7 +465,11 @@ class MapsNotificationListener : NotificationListenerService() {
         pendingClear = Runnable {
             // Maps cancels and reposts its notification constantly. A removal
             // alone used to wipe the HUD mid-route; only clear when no other
-            // ongoing nav notification from that app remains.
+            // ongoing nav notification from that app remains. While unbound
+            // we cannot read notifications at all: hasLiveNavNotification
+            // would report false and clear a live route, the same blindness
+            // the watchdog already refuses to act on.
+            if (!bound.value) return@Runnable
             if (hasLiveNavNotification(removed.packageName)) {
                 Log.i(TAG, "nav notification replaced; keeping the step")
                 return@Runnable

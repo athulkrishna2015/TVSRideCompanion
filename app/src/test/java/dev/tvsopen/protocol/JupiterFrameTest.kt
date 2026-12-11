@@ -105,6 +105,22 @@ class JupiterFrameTest {
     }
 
     @Test
+    fun `astral characters survive utf-8 truncation instead of becoming question marks`() {
+        // Regression: per-Char encoding turned each surrogate half into '?'.
+        val frames = ClusterFrames.callerFrames("9000000000", "91", "A🙂B")
+        val name = frames.first { (it[2].toInt() and 0xFF) == 2 }
+        val text = name.copyOfRange(3, 9)
+        assertEquals(
+            listOf(0x41, 0xF0, 0x9F, 0x99, 0x82, 0x42),
+            text.map { it.toInt() and 0xFF },
+        )
+        // A character straddling the 17-byte cap is dropped whole, not split.
+        val capped = ClusterFrames.callerFrames("9000000000", "91", "0123456789ABCDEF🙂")
+        val cappedName = capped.first { (it[2].toInt() and 0xFF) == 2 }
+        assertEquals("0123456789ABCDEF", String(cappedName, 3, 19, Charsets.UTF_8).trimEnd('\u0000'))
+    }
+
+    @Test
     fun `jupiter driver exposes the pictogram-by-name channel`() {
         val p = JupiterDriver(VehicleModel.JUPITER_110).buildPictogram("turn_right")!!
         assertEquals(21, p.size)
@@ -240,10 +256,20 @@ class JupiterFrameTest {
 
     @Test
     fun `jupiter ping sets overspeed and ambient temperature`() {
-        val state = DashState(0L, temperatureC = 31)
+        val state = DashState(0L, temperatureC = 31, temperatureKnown = true)
         val p = JupiterDriver(VehicleModel.JUPITER_125).buildPing(state)!!
         assertEquals(120, p[3].toInt())
         assertEquals(71, p[4].toInt()) // 31 + 40
+    }
+
+    @Test
+    fun `jupiter ping uses zero at byte 5, network code, and unknown ambient`() {
+        // Regression: the shared builder wrote the Ntorq byte 5 = 2, left the
+        // network byte zero, and claimed the 25 C default as a real reading.
+        val p = JupiterDriver(VehicleModel.JUPITER_110).buildPing(DashState(0L))!!
+        assertEquals(0, p[5].toInt())
+        assertEquals(0x04, p[11].toInt())
+        assertEquals(40, p[4].toInt()) // unknown -> 0 C + 40, not 25 C + 40
     }
 
     @Test
