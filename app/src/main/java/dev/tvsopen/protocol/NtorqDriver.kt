@@ -318,6 +318,20 @@ internal object NtorqFrames {
     )
 
     fun forDataId(id: Int): FrameLayout? = all.firstOrNull { it.dataId == id }
+
+    /**
+     * Ntorq 150 TFT speedometer frame: RPM sits in bytes 16..17, because byte
+     * 18 is this cluster's checksum. Read against the rider's cluster on
+     * 2026-12-14: `06 E6` = 1766 rpm at idle, matching the dash; the shared
+     * layout's 17..18 would read `E6 <checksum>`.
+     */
+    val SM1_TFT = SM1.copy(
+        fields = SM1.fields.map { if (it.field == Field.ENGINE_RPM) it.copy(offset = 16) else it },
+    )
+
+    private val allTft: List<FrameLayout> = all.map { if (it === SM1) SM1_TFT else it }
+
+    fun forDataIdTft(id: Int): FrameLayout? = allTft.firstOrNull { it.dataId == id }
 }
 
 /**
@@ -390,8 +404,11 @@ class NtorqDriver(
     // It can still fall through to framing-only capture (the cluster's
     // 0x5B identity frame is real wire traffic), which exposes no
     // telemetry fields.
+    private val layoutFor: (Int) -> FrameLayout? =
+        if (model == VehicleModel.NTORQ_150_TFT) NtorqFrames::forDataIdTft else NtorqFrames::forDataId
+
     override fun decode(raw: ByteArray): DecodedFrame? =
-        decodeByLayout(raw, framingOnly, NtorqFrames::forDataId)
+        decodeByLayout(raw, framingOnly, layoutFor)
 
     /**
      * The keepalive, now carrying the clock.

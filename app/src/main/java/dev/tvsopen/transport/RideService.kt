@@ -27,6 +27,7 @@ import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.Command
 import dev.tvsopen.protocol.DashState
 import dev.tvsopen.protocol.DriverRegistry
+import dev.tvsopen.protocol.FrameCodec
 import dev.tvsopen.protocol.NtorqDriver
 import dev.tvsopen.protocol.OutboundId
 import dev.tvsopen.protocol.PacketBuilder
@@ -374,6 +375,10 @@ class RideService : android.app.Service() {
             NtorqDriver(model)
         } else {
             DriverRegistry.forModel(model)
+        }
+        transport.codec = model.frameCodec()
+        if (transport.codec != FrameCodec.Plain) {
+            Log.i(TAG, "frames for ${model.displayName} are unscrambled in the transport")
         }
         val b = NavigationBridge(transport, scope, driver)
         bridge = b
