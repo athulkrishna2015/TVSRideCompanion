@@ -119,6 +119,17 @@ class FrameCodecTest {
     }
 
     @Test
+    fun `the TFT flags navigation active with 0xFF, other models keep 01`() {
+        val step = NavStep(21, 50, 18000, 0, "Turn left")
+        val tftFrame = NtorqDriver(VehicleModel.NTORQ_150_TFT).buildNavControl(step)
+        assertEquals(0xFF, tftFrame!![11].toInt() and 0xFF)
+        val off = NtorqDriver(VehicleModel.NTORQ_150_TFT).buildNavControl(step.copy(active = false))
+        assertEquals(0, off!![11].toInt())
+        val shared = NtorqDriver(VehicleModel.NTORQ).buildNavControl(step)
+        assertEquals(1, shared!![11].toInt())
+    }
+
+    @Test
     fun `the TFT 0x11 frame no longer claims service due or firmware 0x0`() {
         val sm2 = hex("5A 11 02 00 02 00 02 00 00 00 80 00 00 00 01 00 00 00 00 FF")
         val tft = NtorqDriver(VehicleModel.NTORQ_150_TFT).decode(sm2)

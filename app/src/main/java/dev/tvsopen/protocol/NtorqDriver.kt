@@ -475,7 +475,12 @@ class NtorqDriver(
 
     /** `0x5A 0x4E` — proven layout, see [PacketBuilder.navigationControl]. */
     override fun buildNavControl(nav: NavStep): ByteArray? =
-        PacketBuilder.navigationControl(nav)
+        PacketBuilder.navigationControl(nav).also {
+            // The official app marks navigation active with 0xFF in byte 11
+            // on the Ntorq 150 TFT (captured 2026-12-14: `5A 4E 00 15 00 32 00
+            // 46 50 00 01 FF ...`). The cluster ignored our `01`.
+            if (model == VehicleModel.NTORQ_150_TFT && nav.active) it[NAV_ACTIVE_INDEX] = TFT_NAV_ACTIVE
+        }
 
     /** `0x5B 0x4F` — 17-character text row. */
     override fun buildNavText(nav: NavStep): ByteArray? =
@@ -517,3 +522,8 @@ class NtorqDriver(
     override fun buildChallengeResponse(challenge: ByteArray): ByteArray? =
         Challenge.buildResponse(challenge)
 }
+/** Byte of the `0x5A 0x4E` navigation control frame that flags navigation on. */
+private const val NAV_ACTIVE_INDEX = 11
+
+/** The Ntorq 150 TFT's "navigation on" value in that byte. */
+private const val TFT_NAV_ACTIVE: Byte = -1
