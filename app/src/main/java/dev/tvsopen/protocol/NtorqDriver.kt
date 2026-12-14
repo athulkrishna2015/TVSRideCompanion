@@ -354,8 +354,9 @@ internal object NtorqFrames {
      * values on this cluster (it sends no `0x18`/`0x19`). Captured 2026-12-14:
      *  - byte 8 rose 85 -> 109 as the engine warmed and fell back after it
      *    stopped; read as raw - 40 °C, the vendor's temperature encoding on
-     *    the TI Ntorq path. The dash shows only C-H bars, so not yet confirmed
-     *    to the degree.
+     *    the TI Ntorq path. The dash shows only C-H bars: none at raw 85
+     *    (engine not yet started), one at 109 and still one at 133. So the
+     *    byte is temperature; the degree scale is not yet confirmed.
      *  - byte 11 read 12 with the engine off and 14 with it running: battery
      *    volts, whole. Scaled by ten because the session stores tenths.
      */
