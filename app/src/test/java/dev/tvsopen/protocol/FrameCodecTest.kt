@@ -95,4 +95,37 @@ class FrameCodecTest {
         val sharedRpm = NtorqDriver(VehicleModel.NTORQ).decode(idle)?.field(Field.ENGINE_RPM)
         assertEquals(0xE636L, sharedRpm)
     }
+
+    @Test
+    fun `the TFT reads no trip F, since byte 16 is rpm on this cluster`() {
+        // 2,300 rpm put 0x09 in byte 16, which the shared layout showed as 0.9 km.
+        val revving = hex("5A 10 00 00 64 CC 16 1D 70 5A 00 09 00 3D 00 00 09 0C 00 FF")
+        val tft = NtorqDriver(VehicleModel.NTORQ_150_TFT).decode(revving)
+        assertEquals(null, tft?.field(Field.TRIP_F_METER))
+        assertEquals(29L, tft?.field(Field.AVERAGE_SPEED))
+        assertEquals(90L, tft?.field(Field.TOP_SPEED))
+        assertEquals(0x090CL, tft?.field(Field.ENGINE_RPM))
+    }
+
+    @Test
+    fun `the TFT 0x16 frame gives engine temperature and battery volts`() {
+        // Engine running and warm: byte 8 = 109, byte 11 = 14.
+        val warm = hex("5A 16 00 00 00 00 00 00 6D 00 00 0E 00 00 00 00 00 00 00 FF")
+        val tft = NtorqDriver(VehicleModel.NTORQ_150_TFT).decode(warm)
+        assertEquals(69L, tft?.field(Field.ENGINE_TEMPRATURE))
+        assertEquals(140L, tft?.field(Field.BATTERY_VOLTAGE))
+        // No other Ntorq-family model decodes 0x16.
+        assertEquals(null, NtorqDriver(VehicleModel.NTORQ).decode(warm)?.field(Field.ENGINE_TEMPRATURE))
+    }
+
+    @Test
+    fun `the TFT 0x11 frame no longer claims service due or firmware 0x0`() {
+        val sm2 = hex("5A 11 02 00 02 00 02 00 00 00 80 00 00 00 01 00 00 00 00 FF")
+        val tft = NtorqDriver(VehicleModel.NTORQ_150_TFT).decode(sm2)
+        assertEquals(null, tft?.field(Field.SERVICE_REMINDER))
+        assertEquals(null, tft?.field(Field.SOFTWARE_VERSION))
+        assertEquals(0x80L, tft?.field(Field.VEHICLE_DIAGNOSTICS))
+        // The shared layout is unchanged for other models.
+        assertEquals(2L, NtorqDriver(VehicleModel.NTORQ).decode(sm2)?.field(Field.SERVICE_REMINDER))
+    }
 }

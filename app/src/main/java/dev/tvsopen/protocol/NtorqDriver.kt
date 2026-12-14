@@ -28,6 +28,9 @@ internal data class FieldSpec(
     /** Byte count; 1 unless the field is a multi-byte integer. */
     val length: Int = 1,
     val signed: Boolean = false,
+    /** Applied after assembly as `raw * scale + bias`; identity by default. */
+    val scale: Long = 1,
+    val bias: Long = 0,
 ) {
     fun read(buf: ByteArray): Long? {
         // A Long holds at most 8 bytes; longer specs assembled corruptly
@@ -50,7 +53,7 @@ internal data class FieldSpec(
             val signBit = 1L shl (length * 8 - 1)
             if (acc and signBit != 0L) acc -= (1L shl (length * 8))
         }
-        return acc
+        return acc * scale + bias
     }
 }
 
@@ -326,10 +329,56 @@ internal object NtorqFrames {
      * layout's 17..18 would read `E6 <checksum>`.
      */
     val SM1_TFT = SM1.copy(
-        fields = SM1.fields.map { if (it.field == Field.ENGINE_RPM) it.copy(offset = 16) else it },
+        fields = SM1.fields
+            // Trip F read bytes 14..16; byte 16 is RPM's high byte here, so it
+            // showed RPM/2560 as a lap distance. Bytes 14..15 were zero in every
+            // capture, so there is no trip F field on this cluster to read.
+            .filterNot { it.field == Field.TRIP_F_METER }
+            .map { if (it.field == Field.ENGINE_RPM) it.copy(offset = 16) else it },
     )
 
-    private val allTft: List<FrameLayout> = all.map { if (it === SM1) SM1_TFT else it }
+    /**
+     * Ntorq 150 TFT `0x11`: bytes 4 and 7 are a constant `02` and `00` on this
+     * cluster, so reading them as service reminder and software version showed
+     * "service due" and firmware `0x0` on a bike that is not due and runs
+     * 01.15.01. Dropped until a capture shows what they mean.
+     */
+    val SM2_TFT = SM2.copy(
+        fields = SM2.fields.filterNot {
+            it.field == Field.SERVICE_REMINDER || it.field == Field.SOFTWARE_VERSION
+        },
+    )
+
+    /**
+     * Ntorq 150 TFT `0x16`, the only frame besides `0x10`/`0x11` that carries
+     * values on this cluster (it sends no `0x18`/`0x19`). Captured 2026-12-14:
+     *  - byte 8 rose 85 -> 109 as the engine warmed and fell back after it
+     *    stopped; read as raw - 40 °C, the vendor's temperature encoding on
+     *    the TI Ntorq path. The dash shows only C-H bars, so not yet confirmed
+     *    to the degree.
+     *  - byte 11 read 12 with the engine off and 14 with it running: battery
+     *    volts, whole. Scaled by ten because the session stores tenths.
+     */
+    val TFT_16 = FrameLayout(
+        dataId = 0x16,
+        type = DataFrameType.SPEEDOMETER_DATA_5A_16_FRAME,
+        fields = listOf(
+            FieldSpec(Field.START_BYTE, 0),
+            FieldSpec(Field.DATA_ID, 1),
+            FieldSpec(Field.ENGINE_TEMPRATURE, 8, bias = -40),
+            FieldSpec(Field.BATTERY_VOLTAGE, 11, scale = 10),
+            FieldSpec(Field.END_BYTE, 19),
+        ),
+    )
+
+    private val allTft: List<FrameLayout> =
+        all.map {
+            when {
+                it === SM1 -> SM1_TFT
+                it === SM2 -> SM2_TFT
+                else -> it
+            }
+        } + TFT_16
 
     fun forDataIdTft(id: Int): FrameLayout? = allTft.firstOrNull { it.dataId == id }
 }
