@@ -130,6 +130,17 @@ class FrameCodecTest {
     }
 
     @Test
+    fun `the TFT ends navigation with the official app's two frames`() {
+        val end = NtorqDriver(VehicleModel.NTORQ_150_TFT).buildNavEnd()
+        val expected = listOf(
+            "5A 4E 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 FF",
+            "5B 4F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF",
+        )
+        assertEquals(expected, end.map { f -> f.joinToString(" ") { "%02X".format(it) } })
+        assertTrue(NtorqDriver(VehicleModel.NTORQ).buildNavEnd().isEmpty())
+    }
+
+    @Test
     fun `the TFT 0x11 frame no longer claims service due or firmware 0x0`() {
         val sm2 = hex("5A 11 02 00 02 00 02 00 00 00 80 00 00 00 01 00 00 00 00 FF")
         val tft = NtorqDriver(VehicleModel.NTORQ_150_TFT).decode(sm2)

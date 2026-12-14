@@ -11,6 +11,7 @@ import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.DecodedFrame
 import dev.tvsopen.protocol.DriverRegistry
 import dev.tvsopen.protocol.Field
+import dev.tvsopen.protocol.MusicInfo
 import dev.tvsopen.protocol.NtorqFrames
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.transport.ConnectionState
@@ -397,5 +398,14 @@ object Session {
     /** Clear the alert only if it was posted by [key]. */
     fun clearAlert(key: String) {
         if (_alert.value?.key == key) _alert.value = null
+    }
+
+    private val _music = MutableStateFlow<MusicInfo?>(null)
+
+    /** What the phone is playing, from the player's media notification. */
+    val music: StateFlow<MusicInfo?> = _music.asStateFlow()
+
+    fun onMusic(music: MusicInfo?) {
+        _music.value = music
     }
 }

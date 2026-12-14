@@ -328,13 +328,26 @@ internal object NtorqFrames {
      * 2026-12-14: `06 E6` = 1766 rpm at idle, matching the dash; the shared
      * layout's 17..18 would read `E6 <checksum>`.
      */
+    // Average speed (byte 7) and top speed (byte 9) are trip A's: 29 and 90
+    // matched the cluster's trip A page, not trip B (118 top) or the
+    // performance records (118 / 31). Byte 13 is the records' best 0-60 (61 =
+    // 6.1 s). Checked against the cluster 2026-12-14.
     val SM1_TFT = SM1.copy(
         fields = SM1.fields
             // Trip F read bytes 14..16; byte 16 is RPM's high byte here, so it
             // showed RPM/2560 as a lap distance. Bytes 14..15 were zero in every
             // capture, so there is no trip F field on this cluster to read.
             .filterNot { it.field == Field.TRIP_F_METER }
-            .map { if (it.field == Field.ENGINE_RPM) it.copy(offset = 16) else it },
+            .map {
+                when (it.field) {
+                    Field.ENGINE_RPM -> it.copy(offset = 16)
+                    // Byte 12 is the call switch here: a cluster "reject"
+                    // during a ringing call read 2 (captured 2026-12-14),
+                    // the value the official app treats as reject.
+                    Field.LOCATION_TAG -> it.copy(field = Field.SWITCH_STATUS)
+                    else -> it
+                }
+            },
     )
 
     /**
@@ -423,9 +436,9 @@ class NtorqDriver(
         // (`BluetoothUtil.processMusicControlsUseBtData`); Jupiter's parse path
         // only logs it. Replaying those keys is therefore Ntorq-safe.
         musicKeys = true,
-        // The 0x10 byte-12 accept/reject values are UNVERIFIED on Ntorq, so the
-        // call switch stays off until a capture shows it.
-        callButtons = false,
+        // The 0x10 byte-12 accept/reject values are UNVERIFIED on the other
+        // Ntorqs. On the 150 TFT a captured reject read 2 in byte 12.
+        callButtons = model == VehicleModel.NTORQ_150_TFT,
     )
 
     override fun confidence() = mapOf(
@@ -480,6 +493,46 @@ class NtorqDriver(
             // on the Ntorq 150 TFT (captured 2026-12-14: `5A 4E 00 15 00 32 00
             // 46 50 00 01 FF ...`). The cluster ignored our `01`.
             if (model == VehicleModel.NTORQ_150_TFT && nav.active) it[NAV_ACTIVE_INDEX] = TFT_NAV_ACTIVE
+        }
+
+    /**
+     * The Ntorq 150 TFT keeps the navigation screen up for ~30 s after the
+     * frames stop. The official app clears it at once with an inactive control
+     * frame and a blank text row (captured 2026-12-14:
+     * `5A 4E 00 00 00 00 00 00 00 00 01 00 … FF`, then `5B 4F` all zero).
+     */
+    /** Ntorq 150 TFT only: title, artist, then state, as the official app orders them. */
+    override fun buildMusic(music: MusicInfo?): List<ByteArray> = when {
+        model != VehicleModel.NTORQ_150_TFT -> emptyList()
+        music == null -> listOf(TftFrames.musicStopped())
+        else -> listOf(
+            TftFrames.musicText(TftFrames.TITLE, music.title),
+            TftFrames.musicText(TftFrames.ARTIST, music.artist),
+            TftFrames.musicState(
+                if (music.playing) TftFrames.PLAYING else TftFrames.PAUSED,
+                music.elapsedSec,
+                music.volume,
+                music.durationSec,
+            ),
+        )
+    }
+
+    /** Ntorq 150 TFT only: the cluster shows counts, not message text. */
+    override fun buildSocialCounts(whatsappMessages: Int, whatsappChats: Int, facebook: Int, instagram: Int) =
+        if (model == VehicleModel.NTORQ_150_TFT) {
+            TftFrames.socialCounts(whatsappMessages, whatsappChats, facebook, instagram)
+        } else {
+            null
+        }
+
+    override fun buildNavEnd(): List<ByteArray> =
+        if (model != VehicleModel.NTORQ_150_TFT) {
+            emptyList()
+        } else {
+            listOf(
+                PacketBuilder.navigationControl(NavStep(0, 0, 0, 0, "", rows = 1, active = false)),
+                PacketBuilder.navigationText(""),
+            )
         }
 
     /** `0x5B 0x4F` — 17-character text row. */
