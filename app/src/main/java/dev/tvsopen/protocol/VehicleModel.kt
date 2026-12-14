@@ -120,7 +120,15 @@ data class DecodedFrame(
     val values: Map<Int, Long>,
     val raw: ByteArray,
 ) {
-    fun field(name: Field): Long? = values.entries.firstOrNull { fields[it.key] == name }?.value
+    // Built once per frame: Session reads about twenty fields from each one.
+    // A field declared at two offsets keeps the first, as the scan it replaced did.
+    private val byField: Map<Field, Long> = HashMap<Field, Long>().also { map ->
+        for ((offset, value) in values) {
+            fields[offset]?.let { map.putIfAbsent(it, value) }
+        }
+    }
+
+    fun field(name: Field): Long? = byField[name]
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is DecodedFrame && startId == other.startId &&
