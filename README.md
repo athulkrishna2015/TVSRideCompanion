@@ -21,8 +21,9 @@ contact/call-log data stays on the device.
 
 ## Status
 
-Current release: **v4.1.1** (versionCode 52, 2026-12-15) — debug builds are
-distributed as CI workflow artifacts only, not GitHub Releases.
+Current release: **v4.1.1** (versionCode 52, 2026-12-15) — on the
+[Releases page](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest);
+how releases are made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 | Area | State |
 | :--- | :--- |
@@ -337,11 +338,11 @@ two-worker invocation a local build would use:
 
 The 2-core budget is passed on the command line, not committed to
 `gradle.properties` (which would also throttle CI); see [AGENTS.md](AGENTS.md)
-and [BUILD.md](docs/BUILD.md). CI (`.github/workflows/android.yml`) runs the
-tests, asserts the merged permission set **exactly** along with the BLE
-and `POST_NOTIFICATIONS` permissions, keeps
-`ANSWER_PHONE_CALLS`/`CALL_PHONE`
-**absent**, and attaches the APK to a release on a `v*` tag.
+and [BUILD.md](docs/BUILD.md). CI (`.github/workflows/android.yml`, *Build, test
+and release*) runs the tests and asserts the merged permission set **exactly**
+(`CALL_PHONE` stays absent). Every run attaches the APK as an artifact. A GitHub
+Release is published only through the release flow in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ---
 
@@ -354,6 +355,7 @@ and `POST_NOTIFICATIONS` permissions, keeps
 | [docs/NAVIGATION.md](docs/NAVIGATION.md) | navigation architecture, pictogram tables, cluster display zones |
 | [docs/UI_REFERENCE.md](docs/UI_REFERENCE.md) | which apps the UI draws on, and privacy rules |
 | [docs/BUILD.md](docs/BUILD.md) | prerequisites, CI-first build, CPU budget, gotchas |
+| [docs/RELEASING.md](docs/RELEASING.md) | how to cut a release: two clicks, the changelog draft, checks, fallbacks |
 | [docs/CAPTURE.md](docs/CAPTURE.md) | what still needs a scooter, and how to get it |
 | [docs/SIMULATOR.md](docs/SIMULATOR.md) | Jupiter and Ntorq bridges, no hardware required |
 | [docs/FORUM_POSTS.md](docs/FORUM_POSTS.md) | draft posts and community caveats |
