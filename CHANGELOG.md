@@ -25,21 +25,24 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.4 — 2026-12-15 (versionCode 55)
+
+Navigation text scrolls again on long street names (field-reported).
+
+- The rolling-window keys collapse the changing numbers providers embed
+  in reposts (countdown distances, ETA clocks) instead of resetting
+  the scroll every tick. Calls/messages were unaffected — their
+  sender strings are constant per alert.
+
 ## v4.1.3 — 2026-12-15 (versionCode 54)
 
-Fixes a crash on reconnect after screen lock and frozen navigation
-text (both field-reported on a live Ntorq 125, 2026-12-15).
+Fixes a crash on reconnect after screen lock (field-reported).
 
 - Fixed `ForegroundServiceDidNotStartInTimeException` crash when
   reconnecting after screen lock: every service start now answers with
   `startForeground()` (with the connectedDevice fallback), and the
   find-my replay on connection-state changes is sent only once per
   link instead of on every observation.
-- Navigation street/maneuver text scrolls again on long names: the
-  rolling-window keys collapse the changing numbers providers embed
-  in reposts (countdown distances, ETA clocks) instead of resetting
-  the scroll every tick. Calls/messages were unaffected — their
-  sender strings are constant per alert.
 
 ## v4.1.2 — 2026-12-15 (versionCode 53)
 
