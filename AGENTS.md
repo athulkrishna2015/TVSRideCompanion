@@ -578,6 +578,22 @@ All of these cost a real build cycle. Check for them before blaming the toolchai
   The job fails if the section or its summary is missing, and
   `tools/bump-version.sh` refuses to tag a version with no section.
   Preview the notes with `just release-notes <tag> <prev> <apk>`.
+- **Releasing is two clicks** (`.github/workflows/prepare-release.yml` and
+  `release-on-merge.yml`):
+  1. Actions → *Prepare release* → Run workflow (bump: auto, patch, minor or
+     major). `tools/prepare-release.py` bumps versionName and versionCode,
+     updates the README line, and drafts the CHANGELOG section from the
+     commits since the last release. The workflow opens a
+     `release/vX.Y.Z` PR with it.
+  2. Reword the summary in that PR and merge it. **The merge is the owner's
+     approval for that version**: *Release on merge* tags the merge commit
+     and dispatches *Build, test and release* (`android.yml`) from the tag
+     with `publish_release=true`.
+
+  Preview the draft with `just prepare-release-dry`. The terminal route
+  (`tools/bump-version.sh` plus a manual dispatch) still works. The
+  repository setting "Allow GitHub Actions to create and approve pull
+  requests" must be on for step 1 to open the PR.
 - **The attached APK is `assembleDebug`, deliberately.** It is signed with the
   project key (the runner's debug key on a fork without the secrets) and stays
   debuggable so `run-as` can pull the log file. `assembleRelease` is minified

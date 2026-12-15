@@ -30,3 +30,9 @@ release-notes tag prev apk:
       || "${cliff[@]}" --offline > "$changes"
     python3 tools/release-notes.py --tag "{{tag}}" --prev "{{prev}}" \
         --changes "$changes" --apk "{{apk}}"
+
+# Show what the Prepare release workflow would write (version bump and
+# drafted CHANGELOG section) without changing anything. part: auto (default),
+# patch, minor or major.
+prepare-release-dry part="auto":
+    python3 tools/prepare-release.py {{part}} --dry-run

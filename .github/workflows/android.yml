@@ -1,4 +1,4 @@
-name: Android
+name: Build, test and release
 
 # Build every push, PR and tag; attach the APK as a workflow artifact.
 # GitHub Releases are NOT published automatically: never release a new
@@ -6,8 +6,9 @@ name: Android
 # The v0.3.14, v4.0.0, v4.0.2 and v4.1.0 releases, and every later published
 # one, stay published — never delete them. Other versions are artifacts-only
 # (owner decision, 2026-12-14).
-# A new Release is published only on an explicit manual dispatch with
-# publish_release=true (owner permission per release).
+# A new Release is published only by a dispatch with publish_release=true
+# from a v* tag: either by hand, or by release-on-merge.yml when a release PR
+# from prepare-release.yml is merged (the merge is the owner's approval).
 on:
   push:
     branches: [master]

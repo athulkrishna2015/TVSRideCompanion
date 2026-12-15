@@ -6,7 +6,8 @@ and [docs/CAPTURE.md](docs/CAPTURE.md).
 
 Each section becomes the top of its GitHub Release, so from v4.1.1 on it has
 this shape (`tools/release-notes.py` reads it, and the release fails without
-the summary):
+the summary). The *Prepare release* workflow (`tools/prepare-release.py`)
+drafts it from the commits; reword it in the release PR before merging:
 
 ```
 ## vX.Y.Z — YYYY-MM-DD (versionCode N)
