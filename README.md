@@ -113,8 +113,8 @@ capture and debugging — it costs battery, so turn it off again afterwards.
 
 ## Download
 
-- **Debug APK (every push/PR):** open the latest successful [Android Actions run](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml), download the **`app-debug`** artifact, and install `app-debug.apk` (`adb install -r app-debug.apk`). This is the debug-signed build used for development and `run-as` log access.
-- **Tagged releases:** a `v*` tag (or a manual workflow dispatch) also attaches the same APK to a [GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases). The current one is [v0.3.0](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.0).
+- **Release:** download `TVSRide-v<version>.apk` from the [latest GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest) and install it (`adb install -r TVSRide-v<version>.apk`, or open it on the phone). Each release lists its changes, and carries `SHA256SUMS` and a build-provenance attestation (`gh attestation verify <apk> -R athulkrishna2015/TVSRideCompanion`).
+- **Development build (every push/PR):** open the latest successful [Android Actions run](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml) and download the **`apk`** artifact (`TVSRide-v<version>-<commit>.apk`). Releases and these builds are both debuggable on purpose, so `run-as` can pull the on-device log.
 
 ### Tested on a phone — and connected to a scooter once
 

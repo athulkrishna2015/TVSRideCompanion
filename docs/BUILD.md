@@ -2,9 +2,10 @@
 
 ## Current state
 
-**The app builds in CI.** As of **v0.3.0** (versionCode 19, 2026-11-28) the
-`app-debug` artifact is attached to every successful run and to the
-[v0.3.0 release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/tag/v0.3.0).
+**The app builds in CI.** Every successful run attaches an `apk` artifact
+holding `TVSRide-v<version>-<sha>.apk`. Published versions also attach
+`TVSRide-v<version>.apk` and `SHA256SUMS` to their
+[GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest).
 It has been installed and driven on a real phone, and the owner's Ntorq 125 was
 connected on 2026-10-13; the cluster is currently out of service.
 
@@ -39,8 +40,8 @@ CI:
 ```bash
 git push origin master
 gh run list --limit 1                 # wait for 'completed  success'
-gh run download <run-id> -n app-debug -D /tmp/apk
-adb install -r /tmp/apk/app-debug.apk
+gh run download <run-id> -n apk -D /tmp/apk
+adb install -r /tmp/apk/TVSRide-v*.apk
 ```
 
 CI runs `:app:testDebugUnitTest :app:assembleDebug --max-workers=2

@@ -1,0 +1,78 @@
+# git-cliff: the "All changes since <previous release>" part of release notes.
+#
+# Run by the release job in .github/workflows/android.yml and by
+# `just release-notes`; tools/release-notes.py wraps its output with the
+# hand-written CHANGELOG.md section. Only the body is used: no version header,
+# no file output.
+#
+# Every commit in the range is listed, not just merged PRs, because fixes are
+# often pushed straight to master. GitHub autolinks #NN, @user and short SHAs
+# in a release body, so the template needs no URLs.
+
+[changelog]
+header = ""
+body = """
+{#- A commit reverted inside the same range never shipped: drop it and its
+    revert. A revert of something from an earlier release stays listed. -#}
+{%- set_global subjects = [] -%}
+{%- for commit in commits -%}
+  {%- set_global subjects = subjects | concat(with=commit.raw_message | split(pat="\n") | first | trim) -%}
+{%- endfor -%}
+{%- set_global cancelled = [] -%}
+{%- for commit in commits -%}
+  {%- set subject = commit.raw_message | split(pat="\n") | first | trim -%}
+  {%- if subject is starting_with('Revert "') -%}
+    {%- set target = subject | trim_start_matches(pat='Revert "') | trim_end_matches(pat='"') -%}
+    {%- if target in subjects -%}
+      {%- set_global cancelled = cancelled | concat(with=target) | concat(with=subject) -%}
+    {%- endif -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- set_global kept = [] -%}
+{%- for commit in commits -%}
+  {%- if commit.raw_message | split(pat="\n") | first | trim not in cancelled -%}
+    {%- set_global kept = kept | concat(with=commit) -%}
+  {%- endif -%}
+{%- endfor -%}
+{% for group, commits in kept | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
+{{ commit.message | split(pat="\n") | first | trim | upper_first }}\
+{% if commit.remote.pr_author or commit.remote.username %} by @{{ commit.remote.pr_author | default(value=commit.remote.username) }}{% endif %} \
+({{ commit.id | truncate(length=7, end="") }})
+{%- endfor %}
+{% endfor %}
+"""
+footer = ""
+trim = true
+
+[git]
+conventional_commits = true
+# Keep commits that are not conventional ("Revert ...", "Ntorq 150 TFT: ...");
+# the catch-all parser below files them under Other.
+filter_unconventional = false
+split_commits = false
+protect_breaking_commits = false
+filter_commits = false
+tag_pattern = "v[0-9].*"
+topo_order = false
+sort_commits = "oldest"
+# The HTML comment orders the groups; `striptags` removes it from the heading.
+commit_parsers = [
+  { message = "^release: bump", skip = true },
+  { message = "^Revert \"release: bump", skip = true },
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Fixes" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^refactor", group = "<!-- 3 -->Refactoring" },
+  { message = "^test", group = "<!-- 4 -->Tests" },
+  { message = "^(build|ci|chore)", group = "<!-- 5 -->Build and CI" },
+  { message = "^docs", group = "<!-- 6 -->Documentation" },
+  { message = "^[Rr]evert", group = "<!-- 7 -->Reverts" },
+  { message = ".*", group = "<!-- 8 -->Other" },
+]
+
+[remote.github]
+owner = "athulkrishna2015"
+repo = "TVSRideCompanion"

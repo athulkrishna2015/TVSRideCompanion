@@ -10,3 +10,23 @@ bump part="patch":
 # Preview a bump without changing anything.
 bump-dry part="patch":
     DRY_RUN=1 bash tools/bump-version.sh {{part}}
+
+# Preview the GitHub Release notes for a tag, as the release job writes them:
+# `just release-notes v4.1.1 v4.1.0 path/to/TVSRide-v4.1.1.apk`. Needs uv (for
+# git-cliff) and the tag to exist locally; a GitHub token (from `gh auth token`)
+# lets git-cliff add usernames. Writes nothing to the repository.
+release-notes tag prev apk:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    changes=$(mktemp)
+    trap 'rm -f "$changes"' EXIT
+    cliff=(uvx git-cliff --config cliff.toml
+           --tag-pattern "^$(sed 's/\./\\./g' <<< "{{tag}}")\$"
+           "{{prev}}..{{tag}}" --strip all)
+    # Online adds GitHub usernames. It fails while the tag exists only
+    # locally (GitHub has no such ref yet), so fall back to offline.
+    GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)" "${cliff[@]}" \
+        > "$changes" 2>/dev/null \
+      || "${cliff[@]}" --offline > "$changes"
+    python3 tools/release-notes.py --tag "{{tag}}" --prev "{{prev}}" \
+        --changes "$changes" --apk "{{apk}}"
