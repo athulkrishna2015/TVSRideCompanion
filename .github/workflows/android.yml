@@ -3,8 +3,9 @@ name: Android
 # Build every push, PR and tag; attach the APK as a workflow artifact.
 # GitHub Releases are NOT published automatically: never release a new
 # version without explicit owner permission for that specific version.
-# The v0.3.14 and v4.0.0 releases stay published — never delete them. Other
-# versions are artifacts-only (owner decision, 2026-12-14).
+# The v0.3.14, v4.0.0, v4.0.2 and v4.1.0 releases, and every later published
+# one, stay published — never delete them. Other versions are artifacts-only
+# (owner decision, 2026-12-14).
 # A new Release is published only on an explicit manual dispatch with
 # publish_release=true (owner permission per release).
 on:
@@ -34,13 +35,34 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A normal run takes 3-5 minutes. A hung Gradle or Robolectric download
+    # should fail in half an hour, not hold a runner for the 6-hour default.
+    timeout-minutes: 30
+    env:
+      # app/build.gradle.kts puts the short commit in the APK name of every
+      # build that is not a tag. On a pull request github.sha is GitHub's
+      # synthetic merge commit, which is in nobody's history; name the head.
+      BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      # A v* tag must name the version it builds: v4.1.1 with versionName
+      # 4.1.0 would publish an APK that reports the wrong version.
+      - name: Check the tag matches versionName
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if [ "v$NAME" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match versionName $NAME"
+            exit 1
+          fi
+          echo "OK: $GITHUB_REF_NAME is versionName $NAME"
 
       # 21, not the runner's default 17 and not 26: AGP 8.7.3 needs 17+, and the
       # toolchain that builds this repo reproducibly is 21.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -67,7 +89,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
+      # v5, not v6: v6 moved its caching into gradle-actions-caching, a
+      # proprietary component under separate Gradle license terms. Moving to it
+      # is the owner's call, not something to take in a version bump.
+      - uses: gradle/actions/setup-gradle@v5
 
       # One signing key for every build, so an installed app can be upgraded in
       # place. Without it every runner generates its own debug keystore and
@@ -127,11 +152,48 @@ jobs:
       - name: Static analysis, unit tests, screenshot verification and build
         run: ./gradlew :app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleDebug --stacktrace
 
+      # Totals and failing test names on the run page, so a red run says what
+      # failed without downloading the reports. Plain Python over the JUnit
+      # XML: no third-party action and no checks: write permission.
+      - name: Test summary
+        if: always()
+        run: |
+          python3 - <<'PYEOF'
+          import glob, os, xml.etree.ElementTree as ET
+          total = failed = skipped = 0
+          failures = []
+          for path in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              suite = ET.parse(path).getroot()
+              total += int(suite.get("tests", 0))
+              skipped += int(suite.get("skipped", 0))
+              for case in suite.iter("testcase"):
+                  bad = case.find("failure")
+                  if bad is None:
+                      bad = case.find("error")
+                  if bad is not None:
+                      failed += 1
+                      msg = (bad.get("message") or bad.get("type") or "").splitlines()
+                      failures.append((case.get("classname"), case.get("name"),
+                                       msg[0][:200] if msg else ""))
+          out = ["## Unit tests", ""]
+          if total == 0:
+              out.append("No test results: the build stopped before the tests ran.")
+          else:
+              mark = "❌" if failed else "✅"
+              out.append(f"{mark} {total - failed - skipped} passed, {failed} failed, "
+                         f"{skipped} skipped, {total} total")
+          if failures:
+              out += ["", "| Class | Test | Message |", "| :-- | :-- | :-- |"]
+              out += [f"| `{c}` | `{n}` | {m.replace('|', '/')} |" for c, n, m in failures[:50]]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("\n".join(out) + "\n")
+          PYEOF
+
       # On a screenshot mismatch, *_compare.png (reference | diff | actual)
       # and *_actual.png land in app/build/outputs/roborazzi/.
       - name: Upload reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reports
           path: |
@@ -149,11 +211,25 @@ jobs:
       # entry comes from androidx.profileinstaller via aapt2. Caller-ID
       # permissions stay deliberate; ANSWER_PHONE_CALLS is for the
       # cluster's call buttons, and CALL_PHONE stays absent.
+      # The APK is named TVSRide-v<version>[-<sha>].apk (app/build.gradle.kts).
+      # Exactly one must exist: a stale second APK would make every later step
+      # ambiguous about which file it checked and shipped.
+      - name: Locate the APK
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          APKS=(app/build/outputs/apk/debug/TVSRide-v*.apk)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one APK, found ${#APKS[@]}: ${APKS[*]:-none}"
+            exit 1
+          fi
+          echo "APK=${APKS[0]}" >> "$GITHUB_ENV"
+          echo "APK: ${APKS[0]}"
+
       - name: Assert merged permission set is exactly as expected
         run: |
           set -euo pipefail
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          APK=app/build/outputs/apk/debug/app-debug.apk
           "$AAPT2" dump permissions "$APK" | tee permissions.txt
           {
             grep -oE "name='[^']+'" permissions.txt | sed "s/name='//; s/'$//"
@@ -194,11 +270,12 @@ jobs:
           fi
           echo "OK: merged permission set matches exactly"
 
+      # Artifact "apk" holds one file, TVSRide-v<version>[-<sha>].apk.
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: apk
+          path: ${{ env.APK }}
           if-no-files-found: error
 
   # Publishes a GitHub Release. Runs only on a manual dispatch with
@@ -208,8 +285,11 @@ jobs:
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: write
+      contents: write       # create the release
+      id-token: write       # sign the provenance attestation
+      attestations: write   # store it
 
     steps:
       - name: Require a release tag
@@ -218,55 +298,109 @@ jobs:
           echo "::error::publish_release must be dispatched from a v* tag, not ${GITHUB_REF}"
           exit 1
 
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
+      # Full history and tags: the notes list every commit since the previous
+      # published release.
+      - uses: actions/checkout@v7
         with:
-          name: app-debug
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
           path: release
 
-      # Release notes come from CHANGELOG.md, not just auto-generated PR
-      # titles: direct commits (most fixes) are invisible to the latter.
-      # tools/bump-version.sh refuses to tag a version with no changelog
-      # section, so this normally always finds one; without one the template
-      # stands alone.
-      - name: Compose release notes from CHANGELOG
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Locate the APK
         run: |
           set -euo pipefail
-          RELEASE_TAG="$RELEASE_TAG" python3 - <<'PYEOF'
-          import os, re, pathlib
-          tag = os.environ["RELEASE_TAG"]
-          changelog = pathlib.Path("CHANGELOG.md").read_text()
-          m = re.search(r"^## " + re.escape(tag) + r"(?:\s|—).*$", changelog, re.M)
-          section = ""
-          if m:
-              rest = changelog[m.end():]
-              nxt = re.search(r"^## ", rest, re.M)
-              section = (rest[:nxt.start()] if nxt else rest).strip()
-          template = """Signed APK, built by GitHub Actions.
+          shopt -s nullglob
+          APKS=(release/TVSRide-v*.apk)
+          EXPECTED="release/TVSRide-${GITHUB_REF_NAME}.apk"
+          if [ "${#APKS[@]}" -ne 1 ] || [ "${APKS[0]}" != "$EXPECTED" ]; then
+            echo "::error::expected only $EXPECTED, found: ${APKS[*]:-none}"
+            exit 1
+          fi
+          echo "APK=$EXPECTED" >> "$GITHUB_ENV"
 
-          Every release is signed with the same project key, so you can
-          install over the previous version with `adb install -r` instead of
-          uninstalling and losing your settings and logs.
+      # Only an APK signed with the project key may be published. A debug-key
+      # build (secrets missing, or a fork) would install as a different app and
+      # could never be upgraded in place. The expected value is the one in
+      # AGENTS.md, so a downloaded APK can be checked against the repository.
+      - name: Check the signing certificate
+        env:
+          EXPECTED_SIGNER: 089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | tee signer.txt
+          if ! grep -qi "certificate SHA-256 digest: $EXPECTED_SIGNER" signer.txt; then
+            echo "::error::$APK is not signed with the project key"
+            exit 1
+          fi
+          echo "SIGNER_SHA256=$EXPECTED_SIGNER" >> "$GITHUB_ENV"
 
-          Install with `adb install -r app-debug.apk`, then grant notification
-          access so navigation mirroring can read turn-by-turn from your maps
-          app.
+      - name: Write SHA256SUMS
+        working-directory: release
+        run: sha256sum "$(basename "$APK")" | tee SHA256SUMS
 
-          Network access is used only by in-app navigation (OpenStreetMap
-          tiles, Nominatim search, OSRM routing). It talks to no TVS
-          server, needs no account, and uploads no telemetry."""
-          body = template + ("\n\n## Changes\n\n" + section if section else "") + "\n"
-          pathlib.Path("release-notes.md").write_text(body)
-          print(f"changelog section for {tag}: {'found' if section else 'MISSING'}")
-          PYEOF
+      # Signed statement that this file came from this workflow at this tag.
+      # Users check it with `gh attestation verify <apk> -R <repo>`.
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ env.APK }}
+
+      # Compare against the newest *published* release, not the previous tag:
+      # most tags (v4.0.1, v4.0.3) were never released, and notes measured
+      # from one of them would leave out changes no release has described.
+      - name: Find the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREV=$(gh release list --exclude-drafts --exclude-pre-releases \
+                   --json tagName --jq '.[].tagName' \
+                 | grep -vxF "$GITHUB_REF_NAME" | head -1)
+          if [ -z "$PREV" ]; then
+            echo "::error::no previous published release found"
+            exit 1
+          fi
+          echo "PREV=$PREV" >> "$GITHUB_ENV"
+          echo "Previous release: $PREV"
+          # Tags between the two releases (v4.0.3 between v4.0.2 and v4.1.0)
+          # would split the list into one section per tag. Only this tag
+          # counts as a release, so everything since $PREV is one list.
+          echo "TAG_PATTERN=^${GITHUB_REF_NAME//./\\.}\$" >> "$GITHUB_ENV"
+
+      # Every commit since $PREV, grouped by conventional-commit type, with
+      # PR numbers and GitHub usernames (cliff.toml). Unlike GitHub's
+      # generated notes this includes commits pushed straight to master.
+      - name: List the changes
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: --tag-pattern '${{ env.TAG_PATTERN }}' ${{ env.PREV }}..${{ github.ref_name }} --strip all
+        env:
+          OUTPUT: changes.md
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPO: ${{ github.repository }}
+
+      # Summary, at-a-glance table, upgrade notes and highlights come from the
+      # CHANGELOG.md section for this tag; tools/bump-version.sh refuses to tag
+      # a version without one, and this step fails if it lacks its summary.
+      - name: Compose release notes
+        run: |
+          python3 tools/release-notes.py \
+            --tag "$GITHUB_REF_NAME" --prev "$PREV" --changes changes.md \
+            --apk "$APK" --signer-sha256 "$SIGNER_SHA256" \
+            --repo "$GITHUB_REPOSITORY" > release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          files: release/app-debug.apk
+          name: ${{ github.ref_name }}
           body_path: release-notes.md
-          generate_release_notes: true
+          files: |
+            ${{ env.APK }}
+            release/SHA256SUMS
+          fail_on_unmatched_files: true

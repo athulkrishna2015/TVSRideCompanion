@@ -1,3 +1,4 @@
+import com.android.build.api.variant.impl.VariantOutputImpl
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -94,6 +95,40 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+        }
+    }
+}
+
+/**
+ * APK file name: `TVSRide-v<versionName><suffix>.apk`, the same locally, in the
+ * CI artifact and on the Releases page.
+ *
+ * Only a build of a tag drops the suffix, so a master build made after a version
+ * bump can never be mistaken for the release itself. CI passes the commit as
+ * BUILD_SHA (the PR head, not GitHub's synthetic merge commit); outside CI the
+ * suffix is `-dev`. Environment only, no git call: the name must not depend on
+ * the state of a working tree.
+ *
+ * `outputFileName` is not in AGP's public variant API, so this reaches into
+ * `VariantOutputImpl`, the long-standing route for renaming an APK.
+ */
+val apkSuffix: String = run {
+    val sha = System.getenv("BUILD_SHA") ?: System.getenv("GITHUB_SHA")
+    when {
+        System.getenv("GITHUB_REF_TYPE") == "tag" -> ""
+        !sha.isNullOrBlank() -> "-" + sha.take(7)
+        else -> "-dev"
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        // The shipped variant is debug, so it gets the plain name.
+        val type = if (variant.buildType == "debug") "" else "-${variant.buildType}"
+        variant.outputs.forEach { output ->
+            (output as? VariantOutputImpl)?.outputFileName?.set(
+                output.versionName.map { "TVSRide-v$it$apkSuffix$type.apk" },
+            )
         }
     }
 }
