@@ -42,6 +42,22 @@ Engine temperature now reads correctly on SM4-layout clusters, and releases can 
 - The Ntorq 125 fuel gauge scale is still unconfirmed: it needs a capture with
   fuel in the tank.
 
+## v4.1.2 — 2026-12-15 (versionCode 53)
+
+Two field-reported fixes: engine temperature decoding and a
+foreground-service timeout crash on reconnect replays.
+
+- Engine temperature uses the vendor −40 °C encoding on the
+  Ntorq/Jupiter SM4 layouts: a cold engine read ~90 °C raw-as-degrees
+  (live capture 2026-12-15: cold-soak raw 86–91, warm plateau
+  137–139 → 97–99 °C). Thermal warm-up/hot thresholds now operate on
+  real degrees.
+- Fixed `ForegroundServiceDidNotStartInTimeException` crash when
+  reconnecting after screen lock: every service start now answers with
+  `startForeground()` (with the connectedDevice fallback), and the
+  find-my replay on connection-state changes is sent only once per
+  link instead of on every observation.
+
 ## v4.1.1 — 2026-12-15 (versionCode 52)
 
 A build and release update: no change to the app itself since v4.1.0, but

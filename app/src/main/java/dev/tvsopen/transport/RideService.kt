@@ -232,11 +232,41 @@ class RideService : android.app.Service() {
 
     /** Called once the activity has the runtime BLE permissions. */
     private fun enterForeground() {
-        runCatching { startForegroundTyped("Connecting…") }
-            .onFailure { Log.w(TAG, "foreground still refused: ${it.message}") }
+        enterForegroundWithFallback("Connecting…")
+    }
+
+    /**
+     * Typed startForeground, falling back to connectedDevice-only when the
+     * location type is refused (background start without background-location
+     * eligibility). Shared by onCreate and every onStartCommand delivery:
+     * Android arms its ~5 s startForeground deadline on *every*
+     * startForegroundService() call — including redundant replays to an
+     * already-foreground service (the find-my replay on reconnect/resume
+     * crashed the app on Android 15, 2026-12-15, because those action
+     * branches never answered with startForeground()).
+     */
+    private fun enterForegroundWithFallback(text: String) {
+        try {
+            startForegroundTyped(text)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "typed startForeground refused: ${e.message}; " +
+                "retrying connectedDevice only")
+            runCatching { startForegroundConnectedDeviceOnly(text) }
+                .onFailure { Log.w(TAG, "foreground still refused: ${it.message}") }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Answer every startForegroundService delivery with startForeground()
+        // (except DISCONNECT, which stops the service anyway) — see
+        // enterForegroundWithFallback. Without this, replayed actions
+        // (find-my/rider-name) arm the FGS timeout with no response.
+        if (intent?.action != ACTION_DISCONNECT) {
+            val fgText =
+                if (link.transport?.state?.value == ConnectionState.CONNECTED) "Connected"
+                else "Starting…"
+            enterForegroundWithFallback(fgText)
+        }
         when (intent?.action) {
             ACTION_CONNECT -> {
                 val address = intent.getStringExtra(EXTRA_ADDRESS)

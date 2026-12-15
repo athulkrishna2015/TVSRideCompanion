@@ -81,13 +81,19 @@ internal class AppViewModel(
 
     private val linkState: ConnectionState get() = Session.connection.value.state
 
+    /** Last find-my action actually sent on this link; the replay below
+     *  dedupes on it so resume/reconnect observations don't re-send. */
+    private var lastFindMySent: String? = null
+
     /**
      * Persist first, then send only to a live link. A toggle made while
      * disconnected reaches the next link through [onConnectionState].
      */
     fun setFindMy(on: Boolean) {
         prefs.updateFindMyEnabled(on)
-        ServiceSendPolicy.findMy(on, linkState)?.let(service::send)
+        val action = ServiceSendPolicy.findMy(on, linkState)
+        if (action != null) lastFindMySent = action
+        action?.let(service::send)
     }
 
     /** Persist first; a later link picks the pref up in `RideService` on CONNECTED. */
@@ -129,7 +135,17 @@ internal class AppViewModel(
      * connection state; it acts on CONNECTED.
      */
     fun onConnectionState(state: ConnectionState) {
-        ServiceSendPolicy.findMy(prefs.findMyEnabled, state)?.let(service::send)
+        if (state != ConnectionState.CONNECTED) {
+            lastFindMySent = null
+            return
+        }
+        val action = ServiceSendPolicy.findMy(prefs.findMyEnabled, state) ?: return
+        // Deduped: this fires on every observed state (incl. lifecycle
+        // re-collection after screen lock/unlock), and each send is a
+        // startForegroundService call that must not be repeated for nothing.
+        if (action == lastFindMySent) return
+        lastFindMySent = action
+        service.send(action)
     }
 
     /** Remember a scan pick: its per-address model and the last connection. */
