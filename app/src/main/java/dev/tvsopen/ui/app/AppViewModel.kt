@@ -137,15 +137,16 @@ internal class AppViewModel(
     fun onConnectionState(state: ConnectionState) {
         if (state != ConnectionState.CONNECTED) {
             lastFindMySent = null
-            return
+        } else {
+            // Deduped: this fires on every observed state (incl. lifecycle
+            // re-collection after screen lock/unlock), and each send is a
+            // startForegroundService call that must not be repeated for nothing.
+            val action = ServiceSendPolicy.findMy(prefs.findMyEnabled, state)
+            if (action != null && action != lastFindMySent) {
+                lastFindMySent = action
+                service.send(action)
+            }
         }
-        val action = ServiceSendPolicy.findMy(prefs.findMyEnabled, state) ?: return
-        // Deduped: this fires on every observed state (incl. lifecycle
-        // re-collection after screen lock/unlock), and each send is a
-        // startForegroundService call that must not be repeated for nothing.
-        if (action == lastFindMySent) return
-        lastFindMySent = action
-        service.send(action)
     }
 
     /** Remember a scan pick: its per-address model and the last connection. */
