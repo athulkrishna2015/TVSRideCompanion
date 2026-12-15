@@ -66,7 +66,11 @@ internal class Logger(
         var lastBytes: ByteArray? = null
     }
 
-    private val frameGates = HashMap<Int, FrameGate>()
+    // Keyed by (direction, data id): inbound telemetry and outbound writes
+    // share the id byte space on paper (0x5A/0x5B differ only in byte 0), so
+    // one gate per id let an inbound frame pacify the outbound dump of the
+    // same id and vice versa.
+    private val frameGates = HashMap<Pair<String, Int>, FrameGate>()
     private val lock = Any()
 
     private val _records = MutableStateFlow<List<LogRecord>>(emptyList())
@@ -372,13 +376,21 @@ internal class Logger(
             if (frameCounts.size > FRAME_SIG_CAP) frameCounts.clear()
             frameCounts[sig] = seen
 
-            val gate = frameGates.getOrPut(id) { FrameGate() }
+            val gate = frameGates.getOrPut(direction to id) { FrameGate() }
             val sameAsLast = gate.lastBytes?.contentEquals(logged) == true
             gate.pending++
             emit = if (sameAsLast) {
                 // Already written down: count it instead. The tally below
                 // reports it every [FRAME_TALLY_EVERY] occurrences.
-                false
+                //
+                // Outbound is the exception: those frames are deliberate
+                // writes (greeting, caller, SMS), and a repeat to the same
+                // caller masks to identical bytes, so collapsing it left no
+                // line at all — field evidence then reads "never sent".
+                // Pacing still applies: at most one dump per data id per
+                // second, exactly as for a changed payload.
+                direction == "OUT" &&
+                    atMillis - gate.lastEmitAt >= FRAME_MIN_INTERVAL_MS
             } else {
                 // A changed payload is what matters, but writing every one of
                 // them is what flooded the log. Pace them. The first frame of a

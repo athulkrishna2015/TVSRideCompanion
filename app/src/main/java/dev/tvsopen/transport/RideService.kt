@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -267,6 +268,12 @@ class RideService : android.app.Service() {
                 else "Starting…"
             enterForegroundWithFallback(fgText)
         }
+        // Re-check on every delivery: the watcher needs READ_PHONE_STATE,
+        // which the rider may grant (first-run prompts, More screen) while
+        // this service is already running — onCreate alone would leave
+        // telephony caller ID dead until the next service restart.
+        // start() is a no-op once registered.
+        phoneState.start()
         when (intent?.action) {
             ACTION_CONNECT -> {
                 val address = intent.getStringExtra(EXTRA_ADDRESS)
@@ -431,7 +438,12 @@ class RideService : android.app.Service() {
                             return@collect
                         }
                         if (alert != null) {
-                            sendAlert(drv, t, alert)
+                            // Same caller posted twice — telephony broadcast,
+                            // then the dialer notification ~200 ms later —
+                            // differs only by key; the cluster frame would be
+                            // identical, so send it once. Session already
+                            // holds the newer key, so removal still clears.
+                            if (!alert.sameContent(lastAlert)) sendAlert(drv, t, alert)
                         } else if (lastAlert?.kind == ClusterAlert.Kind.CALL) {
                             sendCallEnded(drv, t)
                         } else if (lastAlert?.kind == ClusterAlert.Kind.MESSAGE) {
@@ -449,8 +461,11 @@ class RideService : android.app.Service() {
                         val frames = drv.buildMusic(music)
                         if (frames.isEmpty()) return@collect
                         wasPlaying = music != null
-                        Log.i(TAG, if (music == null) "cluster music stopped" else "cluster music: mirrored")
-                        frames.forEach { t.write(it) }
+                        if (writeAll(t, frames)) {
+                            Log.i(TAG, if (music == null) "cluster music stopped" else "cluster music: mirrored")
+                        } else {
+                            Log.w(TAG, "cluster music frame not sent; link not ready")
+                        }
                     }
                 }
                 launch {
@@ -482,8 +497,9 @@ class RideService : android.app.Service() {
             }
             // Greeting first, like the official sendInitialData:
             // the cluster shows it on ignition, and a name saved
-            // while disconnected goes out on the next connect.
-            sendRiderNameIfConnected()
+            // while disconnected goes out on the next connect. Awaited
+            // (not launched) so the alert replay below cannot overtake it.
+            sendRiderNameNow()
             // An alert that arrived while disconnected was
             // recorded by the alert collector but never sent:
             // StateFlow will not re-fire for the same value
@@ -530,8 +546,14 @@ class RideService : android.app.Service() {
      * `HELLO RIDER` in that state, so there is nothing to write. A save made
      * while disconnected goes out on the next connect instead, which is why
      * this never warns: no link is the normal case, not a fault.
+     *
+     * Suspends so onConnected can await it (greeting before the alert
+     * replay); the ACTION_UPDATE_RIDER_NAME path uses [sendRiderNameIfConnected].
+     * Retried briefly: CONNECTED is published before discovery/CCCD setup
+     * finishes, and the greeting write was lost in exactly that window
+     * (2026-12-15 17:56:09) with no retry until the next connect.
      */
-    private fun sendRiderNameIfConnected() {
+    private suspend fun sendRiderNameNow() {
         val name = RidePrefs.load(this).riderName
         val transport = link.transport
         val drv = driver
@@ -541,14 +563,53 @@ class RideService : android.app.Service() {
             return
         }
         val frame = drv.buildRiderName(name) ?: return
-        scope.launch {
-            // A failed write was silent here, so a missing greeting left no trace.
-            if (transport.write(frame)) {
-                Log.i(TAG, "rider name sent (${name.length} chars)")
-            } else {
-                Log.w(TAG, "rider name not sent; link not ready")
-            }
+        var sent = false
+        var attempt = 0
+        while (!sent && attempt < RIDER_NAME_ATTEMPTS) {
+            sent = transport.write(frame)
+            attempt++
+            if (!sent && attempt < RIDER_NAME_ATTEMPTS) delay(RIDER_NAME_RETRY_MS)
         }
+        if (sent) {
+            Log.i(TAG, "rider name sent (${name.length} chars)")
+        } else {
+            Log.w(TAG, "rider name not sent; link not ready")
+        }
+    }
+
+    private fun sendRiderNameIfConnected() {
+        scope.launch { sendRiderNameNow() }
+    }
+
+    /**
+     * Write one-shot frames (alerts, greeting, call-end) with brief retries.
+     *
+     * A single failed write() used to be the frame's end while the log
+     * already claimed "mirrored": the busy-drop path returns false, notably
+     * in the connect window while discovery/CCCD setup is still pending.
+     * These frames are rare and user-visible, unlike the bridge's repeating
+     * ticks, so retrying briefly is right; callers log only on success. On
+     * total failure the onConnected alert replay / next connect is the
+     * recovery path.
+     */
+    private suspend fun writeWithRetry(transport: FrameWriter, frame: ByteArray): Boolean {
+        var sent = false
+        var attempt = 0
+        while (!sent && attempt < ALERT_WRITE_ATTEMPTS) {
+            sent = transport.write(frame)
+            attempt++
+            if (!sent && attempt < ALERT_WRITE_ATTEMPTS) delay(ALERT_WRITE_RETRY_MS)
+        }
+        return sent
+    }
+
+    /** True when every frame landed; see [writeWithRetry]. */
+    private suspend fun writeAll(transport: FrameWriter, frames: List<ByteArray>): Boolean {
+        var sent = true
+        for (frame in frames) {
+            sent = writeWithRetry(transport, frame) && sent
+        }
+        return sent
     }
 
     private suspend fun sendAlert(
@@ -559,13 +620,20 @@ class RideService : android.app.Service() {
         // Clusters that show counts, not text (the Ntorq 150 TFT).
         if (alert.kind == ClusterAlert.Kind.MESSAGE && driver.buildSocialCounts(0, 0, 0, 0) != null) {
             social.add(alert)
-            Log.i(TAG, "cluster message alert: counts ${social.summary()}")
-            social.frame(driver)?.let { transport.write(it) }
+            val frame = social.frame(driver)
+            if (frame != null && writeWithRetry(transport, frame)) {
+                Log.i(TAG, "cluster message alert: counts ${social.summary()}")
+            } else if (frame != null) {
+                Log.w(TAG, "cluster message alert not sent; link not ready")
+            }
             return
         }
         val plan = AlertFrames.plan(driver, alert)
-        plan.logLine?.let { Log.i(TAG, it) }
-        plan.frames.forEach { transport.write(it) }
+        if (writeAll(transport, plan.frames)) {
+            plan.logLine?.let { Log.i(TAG, it) }
+        } else {
+            Log.w(TAG, "cluster alert frame not sent; link not ready")
+        }
     }
 
     private val phoneState by lazy { PhoneStateWatcher(this) }
@@ -576,17 +644,22 @@ class RideService : android.app.Service() {
     private suspend fun clearSocialCounts(driver: ProtocolDriver, transport: FrameWriter) {
         if (social.isEmpty()) return
         social.clear()
-        Log.i(TAG, "cluster message counts cleared")
-        social.frame(driver)?.let { transport.write(it) }
+        val frame = social.frame(driver) ?: return
+        if (writeWithRetry(transport, frame)) {
+            Log.i(TAG, "cluster message counts cleared")
+        } else {
+            Log.w(TAG, "cluster message counts not cleared; link not ready")
+        }
     }
 
     private suspend fun sendCallEnded(driver: ProtocolDriver, transport: FrameWriter) {
         // Best-effort clear: send an idle/ended caller frame where the driver
         // supports it. The cluster typically times the display out on its own.
-        val frame = driver.buildCallerInfo("", null, Command.CALL_IDLE)
-        if (frame != null) {
+        val frame = driver.buildCallerInfo("", null, Command.CALL_IDLE) ?: return
+        if (writeWithRetry(transport, frame)) {
             Log.i(TAG, "cluster call alert cleared")
-            transport.write(frame)
+        } else {
+            Log.w(TAG, "call-ended frame not sent; link not ready")
         }
     }
 
@@ -713,6 +786,12 @@ class RideService : android.app.Service() {
 
     companion object {
         private const val TAG = "RideService"
+
+        /** Retries for one-shot alert/greeting frames (see writeWithRetry). */
+        private const val ALERT_WRITE_ATTEMPTS = 4
+        private const val ALERT_WRITE_RETRY_MS = 250L
+        private const val RIDER_NAME_ATTEMPTS = 3
+        private const val RIDER_NAME_RETRY_MS = 300L
         const val CHANNEL = "ride"
         const val NOTIF_ID = 1
         const val ACTION_CONNECT = "dev.tvsopen.CONNECT"

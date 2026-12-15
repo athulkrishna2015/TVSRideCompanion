@@ -29,6 +29,11 @@ class AlertDedup(
         return true
     }
 
+    /** Forget one key now, e.g. when its notification is removed. */
+    fun forget(key: String) {
+        seen.remove(key)
+    }
+
     fun clear() = seen.clear()
 
     companion object {

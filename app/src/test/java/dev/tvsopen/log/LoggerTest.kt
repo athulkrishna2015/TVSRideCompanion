@@ -276,6 +276,37 @@ class LoggerTest {
     }
 
     @Test
+    fun `an unchanged outbound payload is dumped again once the pacing interval passes`() {
+        // Outbound frames are deliberate writes. A repeat caller frame to
+        // the same number masks to identical bytes; collapsing it forever
+        // left no log line at all, which read as "never sent" (2026-12-15).
+        val log = logger()
+
+        log.frame("OUT", frame(0x43, 1), t0)
+        log.frame("OUT", frame(0x43, 1), t0 + 500)
+        log.frame("OUT", frame(0x43, 1), t0 + 1000)
+
+        assertEquals(
+            listOf("OUT 5A 43 01 (3 bytes)", "OUT 5A 43 01 (3 bytes) (+1 more)"),
+            log.messages(),
+        )
+        assertEquals(3L, log.frameCount.value)
+    }
+
+    @Test
+    fun `inbound and outbound frames of one data id are paced separately`() {
+        val log = logger()
+
+        log.frame("IN ", frame(0x10, 1), t0)
+        log.frame("OUT", frame(0x10, 2), t0 + 100)
+
+        assertEquals(
+            listOf("IN  5A 10 01 (3 bytes)", "OUT 5A 10 02 (3 bytes)"),
+            log.messages(),
+        )
+    }
+
+    @Test
     fun `a text-bearing outbound frame is logged with its payload masked`() {
         val log = logger()
         val riderName = ByteArray(20) { 'A'.code.toByte() }

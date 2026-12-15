@@ -25,6 +25,31 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.5 — 2026-12-15 (versionCode 56)
+
+Alert and greeting frames are no longer silently lost, repeat calls stop
+vanishing from the log, and a message arriving during a call is delivered
+when the call ends (field-reported on a live Ntorq 125, 2026-12-15).
+
+- Fixed: **log:** repeated identical outbound frames (a repeat call to the
+  same number masks to identical bytes) are dumped again after the pacing
+  interval instead of vanishing from the evidence log forever; inbound
+  and outbound pacing gates are now keyed separately.
+- Fixed: **transport:** call/message/greeting/music frames are written
+  with brief retries and logged only after the write lands — a dropped
+  frame no longer reads as "mirrored". The rider-name greeting is awaited
+  before the reconnect alert replay and retried through the connect
+  setup window.
+- Fixed: **session:** a message posted during a call is held and shown
+  when the call clears instead of being dropped; the same caller posted
+  by telephony and then by the dialer notification is sent once.
+- Fixed: **nav:** removing a call/message notification re-arms its dedup
+  key immediately, so a redial or new chat message reusing the same key
+  inside the cooldown is not swallowed.
+- Fixed: **transport:** the telephony caller-ID watcher is re-checked on
+  every service start, so a permission granted while the service runs
+  takes effect without a restart.
+
 ## v4.1.4 — 2026-12-15 (versionCode 55)
 
 Navigation text scrolls again on long street names (field-reported).

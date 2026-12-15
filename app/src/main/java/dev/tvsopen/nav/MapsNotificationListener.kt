@@ -397,7 +397,14 @@ class MapsNotificationListener : NotificationListenerService() {
             musicKey = null
             Session.onMusic(null)
         }
-        // Clear a call/message alert posted from this notification.
+        // Clear a call/message alert posted from this notification. Removal
+        // also re-arms the dedup keys at once: dialers and chats reuse the
+        // same notification key for the next call/message, so waiting out the
+        // cooldown would swallow a genuine second alert seconds later (a
+        // redial inside 8 s). Reposts of a live notification never pass
+        // through here, so the repost dedup itself is unaffected.
+        alertDedup.forget("call:$key")
+        alertDedup.forget("msg:$key")
         Session.clearAlert(key)
 
         // Clear only when the notification that posted the active step goes

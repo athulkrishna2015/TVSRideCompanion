@@ -213,24 +213,59 @@ data class ClusterAlert(
     val key: String = "",
 ) {
     enum class Kind { CALL, MESSAGE }
+
+    /**
+     * Same content under a different [key]. Telephony and the dialer's
+     * notification both post the same caller (different keys); the cluster
+     * frame depends only on kind/title/subtitle, so re-sending identical
+     * content under a new key is a duplicate write.
+     */
+    fun sameContent(other: ClusterAlert?): Boolean =
+        other != null && kind == other.kind && title == other.title && subtitle == other.subtitle
+}
+
+/** Result of one alert transition: what shows now, and what waits behind a call. */
+internal data class AlertTransition(val current: ClusterAlert?, val pending: ClusterAlert?)
+
+/**
+ * The alert state after [incoming] is posted over ([current], [pending]).
+ *
+ * A call outranks a message: a message posted while a call alert is up waits
+ * as pending instead of replacing it. Caller-ID apps post their own
+ * notification a second into the ring (Truecaller does, `category=null`), and
+ * in any-app mode that is mirrored as a message. It used to replace the call
+ * alert, so the call's end cleared "the message" and the caller stayed on the
+ * cluster; on the TFT the call's blank caller frame was never sent. Seen on a
+ * phone, 2026-12-15. Dropping the message outright lost it forever, though —
+ * messages arriving during a call never reached the cluster at all — so it is
+ * held and promoted when the call clears. A newer call supersedes the waiter
+ * (by then it is stale), as does any post that is not a message behind a call.
+ */
+internal fun postAlert(
+    current: ClusterAlert?,
+    pending: ClusterAlert?,
+    incoming: ClusterAlert?,
+): AlertTransition = when {
+    incoming == null -> AlertTransition(pending, null)
+    incoming.kind == ClusterAlert.Kind.MESSAGE && current?.kind == ClusterAlert.Kind.CALL ->
+        AlertTransition(current, incoming)
+    else -> AlertTransition(incoming, null)
 }
 
 /**
- * The alert to show after [incoming] is posted over [current].
- *
- * A call outranks a message: a message posted while a call alert is up is
- * dropped. Caller-ID apps post their own notification a second into the ring
- * (Truecaller does, `category=null`), and in any-app mode that is mirrored as
- * a message. It used to replace the call alert, so the call's end cleared
- * "the message" and the caller stayed on the cluster; on the TFT the call's
- * blank caller frame was never sent. Seen on a phone, 2026-12-15.
+ * The alert state after the notification keyed [key] is removed. Clearing the
+ * showing alert promotes a waiting message; clearing the waiting one (its
+ * notification was dismissed during the call) just drops it.
  */
-internal fun nextAlert(current: ClusterAlert?, incoming: ClusterAlert?): ClusterAlert? =
-    if (incoming?.kind == ClusterAlert.Kind.MESSAGE && current?.kind == ClusterAlert.Kind.CALL) {
-        current
-    } else {
-        incoming
-    }
+internal fun clearAlertTransition(
+    current: ClusterAlert?,
+    pending: ClusterAlert?,
+    key: String,
+): AlertTransition = when {
+    current?.key == key -> AlertTransition(pending, null)
+    pending?.key == key -> AlertTransition(current, null)
+    else -> AlertTransition(current, pending)
+}
 
 data class ConnectionSnapshot(
     val state: ConnectionState = ConnectionState.DISCONNECTED,
@@ -277,6 +312,10 @@ object Session {
 
     private val _alert = MutableStateFlow<ClusterAlert?>(null)
     val alert: StateFlow<ClusterAlert?> = _alert.asStateFlow()
+
+    /** Message waiting behind a call alert; see [postAlert]. Guarded by [alertLock]. */
+    private var pendingAlert: ClusterAlert? = null
+    private val alertLock = Any()
 
     private val thermal = ThermalSession()
     private val _thermalAlert = MutableStateFlow<String?>(null)
@@ -439,14 +478,28 @@ object Session {
         _hud.update { update(it) }
     }
 
-    /** Post or clear the active cluster alert (call/message); see [nextAlert]. */
+    /**
+     * Post or clear the active cluster alert (call/message); see [postAlert].
+     *
+     * Synchronized rather than `update {}`: the transition rewrites the
+     * (showing, pending) pair together, and an `update` lambda may re-run
+     * under CAS contention, consuming the pending alert twice.
+     */
     fun onAlert(alert: ClusterAlert?) {
-        _alert.update { nextAlert(it, alert) }
+        synchronized(alertLock) {
+            val t = postAlert(_alert.value, pendingAlert, alert)
+            pendingAlert = t.pending
+            _alert.value = t.current
+        }
     }
 
-    /** Clear the alert only if it was posted by [key]. */
+    /** Clear the alert only if it was posted by [key]; promotes a waiting message. */
     fun clearAlert(key: String) {
-        _alert.update { if (it?.key == key) null else it }
+        synchronized(alertLock) {
+            val t = clearAlertTransition(_alert.value, pendingAlert, key)
+            pendingAlert = t.pending
+            _alert.value = t.current
+        }
     }
 
     private val _music = MutableStateFlow<MusicInfo?>(null)
