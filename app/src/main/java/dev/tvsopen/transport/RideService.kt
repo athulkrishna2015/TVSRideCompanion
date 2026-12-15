@@ -557,23 +557,27 @@ class RideService : android.app.Service() {
         val name = RidePrefs.load(this).riderName
         val transport = link.transport
         val drv = driver
-        if (name.isNullOrBlank() || transport == null || drv == null) return
-        if (transport.state.value != ConnectionState.CONNECTED) {
+        val frame = if (name.isNullOrBlank() || transport == null || drv == null) {
+            null
+        } else if (transport.state.value != ConnectionState.CONNECTED) {
             Log.i(TAG, "rider name saved; will send on next connection")
-            return
-        }
-        val frame = drv.buildRiderName(name) ?: return
-        var sent = false
-        var attempt = 0
-        while (!sent && attempt < RIDER_NAME_ATTEMPTS) {
-            sent = transport.write(frame)
-            attempt++
-            if (!sent && attempt < RIDER_NAME_ATTEMPTS) delay(RIDER_NAME_RETRY_MS)
-        }
-        if (sent) {
-            Log.i(TAG, "rider name sent (${name.length} chars)")
+            null
         } else {
-            Log.w(TAG, "rider name not sent; link not ready")
+            drv.buildRiderName(name)
+        }
+        if (frame != null && transport != null) {
+            var sent = false
+            var attempt = 0
+            while (!sent && attempt < RIDER_NAME_ATTEMPTS) {
+                sent = transport.write(frame)
+                attempt++
+                if (!sent && attempt < RIDER_NAME_ATTEMPTS) delay(RIDER_NAME_RETRY_MS)
+            }
+            if (sent) {
+                Log.i(TAG, "rider name sent (${name.orEmpty().length} chars)")
+            } else {
+                Log.w(TAG, "rider name not sent; link not ready")
+            }
         }
     }
 
