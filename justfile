@@ -20,8 +20,13 @@ release-notes tag prev apk:
     set -euo pipefail
     changes=$(mktemp)
     trap 'rm -f "$changes"' EXIT
-    GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)" uvx git-cliff \
-        --config cliff.toml --tag-pattern "^$(sed 's/\./\\./g' <<< "{{tag}}")\$" \
-        "{{prev}}..{{tag}}" --strip all > "$changes" 2>/dev/null
+    cliff=(uvx git-cliff --config cliff.toml
+           --tag-pattern "^$(sed 's/\./\\./g' <<< "{{tag}}")\$"
+           "{{prev}}..{{tag}}" --strip all)
+    # Online adds GitHub usernames. It fails while the tag exists only
+    # locally (GitHub has no such ref yet), so fall back to offline.
+    GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)" "${cliff[@]}" \
+        > "$changes" 2>/dev/null \
+      || "${cliff[@]}" --offline > "$changes"
     python3 tools/release-notes.py --tag "{{tag}}" --prev "{{prev}}" \
         --changes "$changes" --apk "{{apk}}"
