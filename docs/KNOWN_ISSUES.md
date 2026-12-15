@@ -28,9 +28,15 @@ Line numbers are as of commit `3c31429`.
 
 ## Cluster buttons
 
-- **"Reject" sends the same key as "accept".** `CallButtons.handle`
-  (`ClusterButtons.kt:92-99`) maps switch values 1 and 2 both to a headset-hook
-  press. On a ringing call, hook answers.
+- **"Reject" answers a ringing call when call control is unavailable.**
+  Since #11, `CallButtons.handle` (`ClusterButtons.kt:92-103`, as of
+  `bf0507f`) ends the call through `TelecomManager.endCall` when
+  `ANSWER_PHONE_CALLS` is granted. It falls back to a headset-hook press in
+  three cases: the permission was declined, the phone runs Android 8.x
+  (`endCall` needs API 28; the app supports API 26), or the telecom call throws.
+  The dialer treats hook as answer-then-hang-up, so on a ringing call Reject
+  answers. Doing nothing in that case may be the better behaviour; that is an
+  owner decision.
 
 ## Navigation frames
 

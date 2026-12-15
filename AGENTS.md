@@ -121,10 +121,11 @@ adb install -r /tmp/apk/TVSRide-v*.apk    # see below for when -r fails
 
 A full cycle is about 90 seconds of waiting and costs the laptop nothing. An
 artifact is attached to every run, so this works for any commit — you do not
-need a tag. **Debug builds live only as CI workflow artifacts. Never publish
-a GitHub Release for a debug build** (see "Repository and releases" below) —
-tags trigger a build whose artifact is the distribution mechanism, nothing
-more.
+need a tag. A tag push alone publishes nothing: its build only attaches the
+artifact. **A GitHub Release is published only for a version the owner has
+approved, and only by the gated workflow dispatch** (see "Repository and
+releases" below), never by hand with `gh release create`. The released APK is
+this same debuggable `assembleDebug` build, on purpose.
 
 **A CI-built APK is signed with the project key** (below), so `adb install -r`
 upgrades in place. That only became true once the keystore was created; an app
