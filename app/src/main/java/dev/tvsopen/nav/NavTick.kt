@@ -33,6 +33,23 @@ internal data class NavTickState(
     val lastPictogramName: String? = null,
 )
 
+private val NUMBER_RUN = Regex("\\d[\\d.,]*")
+private val SPACE_RUN = Regex("\\s+")
+
+/**
+ * Identity of one rolling line, stable across provider reposts of the
+ * same instruction. Providers embed fresh numbers in the strings
+ * themselves (Maps titles carry the countdown distance; street fields
+ * carry ETA/clock suffixes), so keying on the raw text reset the
+ * window every tick and long names froze at the head window, cut off
+ * on the cluster (field-reported 2026-12-15: calls/messages scrolled,
+ * navigation did not). Collapsing every number run keeps the key on
+ * the words, which is what actually changes between instructions.
+ * Display text is untouched — this only feeds the reset decision.
+ */
+private fun stableLineKey(text: String): String =
+    NUMBER_RUN.replace(text, "#").replace(SPACE_RUN, " ").trim()
+
 /** What one tick of the navigation loop should do. */
 internal sealed interface NavTick {
 
@@ -112,7 +129,7 @@ private fun planSend(
     var lastManeuverKey = state.lastManeuverKey
     var lastStreetKey = state.lastStreetKey
 
-    val maneuverKey = "${step.title}|${step.pictogram}"
+    val maneuverKey = "${stableLineKey(step.title)}|${step.pictogram}"
     if (maneuverKey != lastManeuverKey) {
         lastManeuverKey = maneuverKey
         maneuverTick = 0
@@ -120,7 +137,7 @@ private fun planSend(
     // ETA/distance live in the sub-text or metrics and change
     // constantly; key the street window on the place itself.
     val streetBase = step.street.substringBefore("ETA ").trim()
-    val streetKey = "$streetBase|${step.provider}"
+    val streetKey = "${stableLineKey(streetBase)}|${step.provider}"
     if (streetKey != lastStreetKey) {
         lastStreetKey = streetKey
         streetTick = 0

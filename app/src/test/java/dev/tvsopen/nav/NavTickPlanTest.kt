@@ -189,6 +189,29 @@ class NavTickPlanTest {
     }
 
     @Test
+    fun `numbers changing inside the title do not restart the maneuver window`() {
+        // Providers embed the countdown in the title itself ("In 300 m
+        // turn left" -> "In 280 m turn left"): the key must not see the
+        // digits change, or the window resets every repost and long
+        // instructions freeze at the head frame, clipped on the cluster.
+        val state = carried.copy(maneuverTick = 7, lastManeuverKey = "In # m turn left|0")
+        val t = send(ntorqTick(long.copy(title = "In 280 m turn left", pictogram = 0), state))
+        assertEquals(state, t.state)
+    }
+
+    @Test
+    fun `a changing eta suffix in the street does not restart its window`() {
+        val state = carried.copy(
+            streetTick = 9,
+            lastStreetKey = "Beach Road - # min -|$maps",
+        )
+        val t = send(
+            ntorqTick(long.copy(street = "Beach Road - 11 min - ETA 10:29 AM"), state),
+        )
+        assertEquals(state, t.state)
+    }
+
+    @Test
     fun `a new title restarts the maneuver window only`() {
         val t = send(ntorqTick(long.copy(title = "Turn right"), carried))
         assertEquals(carried.copy(maneuverTick = 0, lastManeuverKey = "Turn right|66"), t.state)
