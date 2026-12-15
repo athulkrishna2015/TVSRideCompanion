@@ -1,0 +1,104 @@
+name: Prepare release
+
+# Step 1 of a release, started by hand: Actions → Prepare release → Run workflow.
+#
+# tools/prepare-release.py bumps versionName/versionCode, updates the README
+# line and drafts the CHANGELOG section from the commits since the last
+# release. This workflow commits that to release/vX.Y.Z and opens a PR.
+#
+# Review and reword the CHANGELOG section in the PR. Merging it is the owner's
+# approval for that version (AGENTS.md, "Repository and releases"); step 2,
+# release-on-merge.yml, then tags and publishes. Closing the PR releases
+# nothing.
+#
+# Needs the repository setting "Allow GitHub Actions to create and approve
+# pull requests" (Settings → Actions → General → Workflow permissions).
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump. auto: major on a breaking change, minor on any feat, otherwise patch"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: write        # push the release/vX.Y.Z branch
+  pull-requests: write   # open the PR
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/master'
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0     # tags and history: the range is v<current>..HEAD
+
+      - name: Refuse while a release PR is open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OPEN=$(gh pr list --state open --json number,headRefName --jq \
+                   '.[] | select(.headRefName | startswith("release/v")) | "#\(.number) \(.headRefName)"')
+          if [ -n "$OPEN" ]; then
+            echo "::error::a release PR is already open: $OPEN. Merge or close it first."
+            exit 1
+          fi
+
+      - name: Bump the version and draft the CHANGELOG section
+        id: prep
+        run: python3 tools/prepare-release.py "${{ inputs.bump }}" | tee prepare.txt
+
+      - name: Commit to release/${{ steps.prep.outputs.tag }}
+        env:
+          TAG: ${{ steps.prep.outputs.tag }}
+          CODE: ${{ steps.prep.outputs.code }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/$TAG"
+          git add app/build.gradle.kts README.md CHANGELOG.md
+          git commit -q -m "release: $TAG ($CODE)"
+          git push -q origin "release/$TAG"
+
+      - name: Open the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prep.outputs.tag }}
+          CODE: ${{ steps.prep.outputs.code }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Release **$TAG** (versionCode $CODE), prepared by the *Prepare release* workflow."
+            echo
+            echo "**Merging this PR publishes $TAG.** The merge creates the tag and runs the"
+            echo "*Build, test and release* workflow with publish enabled. That build runs every"
+            echo "check: tests, screenshots, signing key, checksums, provenance. Close the PR"
+            echo "to cancel; nothing is released."
+            echo
+            echo "### Before merging"
+            echo "- [ ] Reword the summary sentence in \`CHANGELOG.md\`. It's drafted from commit titles"
+            echo "      and opens the release page."
+            echo "- [ ] Check the highlights and the carried-over known issues. Add upgrade notes"
+            echo "      if riders need to do anything."
+            echo
+            echo "### Draft"
+            echo
+            echo '```'
+            cat prepare.txt
+            echo '```'
+          } > pr-body.md
+          if ! gh pr create --base master --head "release/$TAG" \
+                 --title "release: $TAG ($CODE)" --body-file pr-body.md; then
+            echo "::error::could not open the PR. If the error says Actions may not create pull requests, the owner has to enable 'Allow GitHub Actions to create and approve pull requests' in Settings → Actions → General. The branch release/$TAG was pushed, so a PR can also be opened by hand."
+            exit 1
+          fi

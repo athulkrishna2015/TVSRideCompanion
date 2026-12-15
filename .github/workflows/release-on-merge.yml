@@ -1,0 +1,96 @@
+name: Release on merge
+
+# Step 2 of a release, automatic: runs when a merge to master changes
+# versionName, which in practice means a release PR from prepare-release.yml.
+#
+# It tags the merge commit and dispatches *Build, test and release*
+# (android.yml) from that tag with publish_release=true. That workflow owns
+# every check: tag matches versionName, tests, screenshots, signing key,
+# SHA256SUMS, provenance, release notes from CHANGELOG.md.
+#
+# A dispatch, not a tag push, because a tag pushed with the workflow token does
+# not start other workflows; workflow_dispatch is the documented exception.
+#
+# Nothing happens if the tag already exists. tools/bump-version.sh (the
+# terminal route) pushes its tag with the bump commit, so a terminal bump is
+# left to its own manual dispatch.
+on:
+  push:
+    branches: [master]
+    paths: [app/build.gradle.kts]
+
+permissions:
+  contents: write   # push the tag
+  actions: write    # dispatch android.yml
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2     # this commit and its first parent
+
+      - name: Did this push change the version?
+        id: version
+        run: |
+          set -euo pipefail
+          name() { git show "$1:app/build.gradle.kts" | grep -oP 'versionName = "\K[^"]+'; }
+          NEW=$(name HEAD)
+          OLD=$(name HEAD^ 2>/dev/null || echo "")
+          TAG="v$NEW"
+          if [ "$NEW" = "$OLD" ]; then
+            echo "versionName unchanged ($NEW): not a release"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG already exists (terminal bump?): leaving it to its own dispatch"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release $OLD -> $NEW"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Fail here rather than after a 5-minute build: the release job needs the
+      # section and its summary sentence.
+      - name: Check the CHANGELOG section
+        if: steps.version.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! grep -q "^## $TAG[[:space:]]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $TAG' section; not tagging"
+            exit 1
+          fi
+
+      - name: Tag the merge commit
+        if: steps.version.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push -q origin "$TAG"
+          echo "pushed $TAG at $(git rev-parse --short HEAD)"
+
+      - name: Build and publish from the tag
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run android.yml --ref "$TAG" -f publish_release=true
+          {
+            echo "## $TAG"
+            echo "Tagged and dispatched *Build, test and release* with publish_release=true."
+            echo "Follow it under Actions; the release appears when it finishes."
+          } >> "$GITHUB_STEP_SUMMARY"
