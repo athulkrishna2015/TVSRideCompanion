@@ -201,6 +201,11 @@ tasks.withType<Test>().configureEach {
     dependsOn(prepareRobolectricRuntime)
     val dir = robolectricDeps.get().asFile.absolutePath
     systemProperty("robolectric.dependency.dir", dir)
+    // Gradle's default test heap is 512 MB. A screenshot mismatch on the tall
+    // More screen builds reference, diff and actual images in memory, and that
+    // ran out: the v4.1.1 CI run died with OutOfMemoryError in
+    // TallScreensScreenshotTest instead of reporting the mismatch.
+    maxHeapSize = "2g"
 }
 
 // CPU budget: see AGENTS.md — local builds pass --no-daemon --max-workers=2
