@@ -69,8 +69,8 @@ Then install the app and connect:
 
 ```bash
 gh run list --limit 1
-gh run download <run-id> -n app-debug -D /tmp/apk
-android run --apks=/tmp/apk/app-debug.apk
+gh run download <run-id> -n apk -D /tmp/apk
+android run --apks=/tmp/apk/TVSRide-v*.apk
 ```
 
 On the Scan screen the fake cluster appears as **`Jupiter-SIM`**. The app maps

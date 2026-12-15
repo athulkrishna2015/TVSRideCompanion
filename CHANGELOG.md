@@ -4,6 +4,58 @@ Highlights only. Protocol evidence and open questions live in
 [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
+Each section becomes the top of its GitHub Release, so from v4.1.1 on it has
+this shape (`tools/release-notes.py` reads it, and the release fails without
+the summary):
+
+```
+## vX.Y.Z — YYYY-MM-DD (versionCode N)
+
+One sentence that says what this release is about.
+
+- highlight
+- highlight
+
+### Upgrade notes      (optional: permissions to grant, renamed assets, resets)
+
+### Known issues       (optional: open items a rider would notice)
+```
+
+The release adds every commit since the previous release on its own.
+
+## v4.1.1 — 2026-12-15 (versionCode 52)
+
+A build and release update: no change to the app itself since v4.1.0, but
+releases are now named, checksummed and verifiable.
+
+- The APK is now `TVSRide-v<version>.apk` (it was `app-debug.apk`).
+  Development builds from CI add the commit, `TVSRide-v4.1.1-a1b2c3d.apk`,
+  so they can't be mistaken for a release.
+- Every release carries `SHA256SUMS` and a GitHub build-provenance
+  attestation. It is published only if its signing certificate is the
+  project key, so it always installs over the previous release.
+- Release notes list every change since the previous release, including
+  commits that did not come through a pull request.
+- CI: screenshot tests get a 2 GB heap. A screenshot mismatch on the tall
+  More screen used to crash with OutOfMemoryError (the failed v4.1.1 attempt
+  earlier today) instead of showing the difference. Each run now shows a test
+  summary.
+
+### Upgrade notes
+
+- The download is named `TVSRide-v4.1.1.apk`, not `app-debug.apk`. It is the
+  same app (`dev.tvsopen`) signed with the same key, so it installs over
+  v4.1.0 and keeps your settings and logs.
+
+### Known issues
+
+- If the call-control permission (`ANSWER_PHONE_CALLS`) is declined, the
+  cluster's **Reject** button answers the call: without the permission the app
+  can only press the headset button.
+- Thermal and low-fuel alerts clear only when the cluster reconnects.
+- The Ntorq 125 fuel gauge scale is still unconfirmed: it needs a capture with
+  fuel in the tank.
+
 ## v4.1.0 — 2026-12-15 (versionCode 51)
 
 - **Ntorq 150 TFT** is now a supported model: its cluster scrambles

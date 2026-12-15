@@ -115,8 +115,8 @@ push followed by a wait.
 ```bash
 git push origin master
 gh run list --limit 1                     # wait for 'completed  success'
-gh run download <run-id> -n app-debug -D /tmp/apk
-adb install -r /tmp/apk/app-debug.apk     # see below for when -r fails
+gh run download <run-id> -n apk -D /tmp/apk
+adb install -r /tmp/apk/TVSRide-v*.apk    # see below for when -r fails
 ```
 
 A full cycle is about 90 seconds of waiting and costs the laptop nothing. An
@@ -135,7 +135,7 @@ Verify who signed an APK with `apksigner`, **not** `keytool`:
 
 ```bash
 $(ls -d ~/Android/Sdk/build-tools/*/apksigner | sort -V | tail -1) \
-  verify --print-certs app-debug.apk
+  verify --print-certs TVSRide-v4.1.1.apk
 ```
 
 `keytool -printcert -jarfile` prints nothing useful here. APK Signature Scheme
@@ -182,8 +182,8 @@ workflow exists.
 ## Install and test on the device
 
 ```bash
-android run --apks=/tmp/apk/app-debug.apk     # install + launch, resolves the activity
-adb install -r /tmp/apk/app-debug.apk          # explicit form
+android run --apks=/tmp/apk/TVSRide-v*.apk    # install + launch, resolves the activity
+adb install -r /tmp/apk/TVSRide-v*.apk         # explicit form
 ```
 
 The `android` CLI is installed and is the better tool — it does delta installs.
@@ -540,26 +540,43 @@ All of these cost a real build cycle. Check for them before blaming the toolchai
 `master`, remote on GitHub. CI is `.github/workflows/android.yml`.
 
 - Every push and PR builds and asserts the manifest invariants.
-- **Published releases stay.** v0.3.14, v4.0.0 and v4.0.2 (2026-12-14,
-  published via the gated dispatch below at the owner's explicit
-  request) are on the Releases page with `app-debug.apk` attached. All
-  other versions
-  are distributed only as CI workflow artifacts (`app-debug` per tag
+- **Published releases stay.** v0.3.14, v4.0.0, v4.0.2, v4.1.0 and every
+  later published release (each via the gated dispatch below at the
+  owner's explicit request) are on the Releases page with the APK
+  attached. All other versions
+  are distributed only as CI workflow artifacts (`apk` per tag
   run), with no GitHub Release — owner decision, 2026-12-14 (a brief
   mass-restoration of the pre-2026-12-13 releases was halted and rolled
   back the same day; do not redo it). **Never delete a published
   release.**
-- **Debug builds are distributed as CI workflow artifacts** (`app-debug`
-  on every run; `gh run download <run-id> -n app-debug`) and, for
+- **Debug builds are distributed as CI workflow artifacts** (`apk`
+  on every run; `gh run download <run-id> -n apk`) and, for
   published versions, also attached to the Release. **No new version is
   released without the owner's explicit permission for that specific
   version** — never automatically on a tag push, and never by hand with
   `gh release create` (the 2026-12-14 restoration was itself owner-
   directed). Publishing a new version means a manual workflow dispatch
   from the release tag with `publish_release=true`
-  (`.github/workflows/android.yml`). Release notes, when one is ever
-  published, come from the `CHANGELOG.md` section for that version —
-  `tools/bump-version.sh` refuses to tag a version with no such section.
+  (`.github/workflows/android.yml`). The owner's standing request for
+  this is in discussion #8 (2026-12-15): "after all your updates are done
+  make sure to release latest working apk on github release page".
+- **The APK is named `TVSRide-v<versionName>.apk`** (`app/build.gradle.kts`).
+  Only a tag build gets the plain name; any other CI build adds the short
+  commit (`TVSRide-v4.1.1-a1b2c3d.apk`) and a local build adds `-dev`, so a
+  master build after a bump can't pass for the release.
+- **A release carries** the APK, `SHA256SUMS`, and a build-provenance
+  attestation (`gh attestation verify TVSRide-v<ver>.apk -R
+  athulkrishna2015/TVSRideCompanion`). The release job refuses an APK whose
+  signing certificate is not the project key above, and the build job
+  refuses a tag that differs from `v` + `versionName`.
+- **Release notes** are composed by `tools/release-notes.py`. The
+  `CHANGELOG.md` section for the version supplies the opening summary
+  sentence, the upgrade notes, the highlights and the known issues; its
+  format is described at the top of `CHANGELOG.md`. `cliff.toml`
+  (git-cliff) adds every commit since the newest *published* release.
+  The job fails if the section or its summary is missing, and
+  `tools/bump-version.sh` refuses to tag a version with no section.
+  Preview the notes with `just release-notes <tag> <prev> <apk>`.
 - **The attached APK is `assembleDebug`, deliberately.** It is signed with the
   project key (the runner's debug key on a fork without the secrets) and stays
   debuggable so `run-as` can pull the log file. `assembleRelease` is minified
