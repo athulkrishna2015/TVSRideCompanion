@@ -25,6 +25,23 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.2 — 2026-12-15 (versionCode 53)
+
+Engine temperature now reads correctly on SM4-layout clusters, and releases can be prepared in two clicks.
+
+- Fixed: **protocol:** Engine temperature uses vendor -40 encoding on SM4 layouts
+- Internal: 4 changes (ci, docs, test); the release notes list them all.
+
+### Known issues
+
+- The cluster's **Reject** button answers a ringing call when the app can't
+  end calls itself: the call-control permission (`ANSWER_PHONE_CALLS`) was
+  declined, the phone runs Android 8.x, or ending the call fails. In those
+  cases the app can only press the headset button.
+- Thermal and low-fuel alerts clear only when the cluster reconnects.
+- The Ntorq 125 fuel gauge scale is still unconfirmed: it needs a capture with
+  fuel in the tank.
+
 ## v4.1.1 — 2026-12-15 (versionCode 52)
 
 A build and release update: no change to the app itself since v4.1.0, but
