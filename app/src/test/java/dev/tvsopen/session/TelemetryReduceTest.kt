@@ -229,13 +229,15 @@ class TelemetryReduceTest {
     }
 
     @Test
-    fun `engine frame sets temperature and battery only, unscaled`() {
+    fun `engine frame sets temperature and battery only`() {
+        // sm4 byte 8 is raw 85; SM4 decodes it with the vendor −40 °C
+        // encoding, so the snapshot carries 45.
         assertEquals(
-            Telemetry(engineTempC = 85, batteryVoltage = 124, lastFrameAt = 4_000L),
+            Telemetry(engineTempC = 45, batteryVoltage = 124, lastFrameAt = 4_000L),
             Telemetry().reduce(ntorqFrame(sm4), fuelLowNibble = true, nowMillis = 4_000L),
         )
         assertEquals(
-            populated.copy(engineTempC = 85, batteryVoltage = 124, lastFrameAt = 4_000L),
+            populated.copy(engineTempC = 45, batteryVoltage = 124, lastFrameAt = 4_000L),
             populated.reduce(ntorqFrame(sm4), fuelLowNibble = true, nowMillis = 4_000L),
         )
     }
@@ -327,7 +329,7 @@ class TelemetryReduceTest {
                 avgEconomyKmpl = 45,
                 instantEconomyKmpl = 52,
                 distanceToEmptyKm = 150,
-                engineTempC = 85,
+                engineTempC = 45, // raw 85 with the −40 °C SM4 encoding
                 batteryVoltage = 124,
                 lastFrameAt = 4_000L,
                 odometerAtConnectKm = 3098.0,
