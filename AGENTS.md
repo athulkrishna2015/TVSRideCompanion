@@ -556,44 +556,21 @@ All of these cost a real build cycle. Check for them before blaming the toolchai
   released without the owner's explicit permission for that specific
   version** — never automatically on a tag push, and never by hand with
   `gh release create` (the 2026-12-14 restoration was itself owner-
-  directed). Publishing a new version means a manual workflow dispatch
-  from the release tag with `publish_release=true`
-  (`.github/workflows/android.yml`). The owner's standing request for
+  directed). Publishing means a dispatch of `android.yml` from the release
+  tag with `publish_release=true`: by *Release on merge* when a release PR
+  is merged, or by hand on the terminal route. The owner's standing request for
   this is in discussion #8 (2026-12-15): "after all your updates are done
   make sure to release latest working apk on github release page".
+- **How to release is in [docs/RELEASING.md](docs/RELEASING.md).** In short:
+  Actions → *Prepare release* opens a `release/vX.Y.Z` PR with the version
+  bump and a drafted CHANGELOG section, and merging that PR tags and publishes
+  through `android.yml`. **The merge is the owner's approval for that
+  version.** The release job refuses a tag that differs from
+  `v` + `versionName`, an APK not signed with the project key above, and a
+  CHANGELOG section without its summary sentence.
 - **The APK is named `TVSRide-v<versionName>.apk`** (`app/build.gradle.kts`).
   Only a tag build gets the plain name; any other CI build adds the short
-  commit (`TVSRide-v4.1.1-a1b2c3d.apk`) and a local build adds `-dev`, so a
-  master build after a bump can't pass for the release.
-- **A release carries** the APK, `SHA256SUMS`, and a build-provenance
-  attestation (`gh attestation verify TVSRide-v<ver>.apk -R
-  athulkrishna2015/TVSRideCompanion`). The release job refuses an APK whose
-  signing certificate is not the project key above, and the build job
-  refuses a tag that differs from `v` + `versionName`.
-- **Release notes** are composed by `tools/release-notes.py`. The
-  `CHANGELOG.md` section for the version supplies the opening summary
-  sentence, the upgrade notes, the highlights and the known issues; its
-  format is described at the top of `CHANGELOG.md`. `cliff.toml`
-  (git-cliff) adds every commit since the newest *published* release.
-  The job fails if the section or its summary is missing, and
-  `tools/bump-version.sh` refuses to tag a version with no section.
-  Preview the notes with `just release-notes <tag> <prev> <apk>`.
-- **Releasing is two clicks** (`.github/workflows/prepare-release.yml` and
-  `release-on-merge.yml`):
-  1. Actions → *Prepare release* → Run workflow (bump: auto, patch, minor or
-     major). `tools/prepare-release.py` bumps versionName and versionCode,
-     updates the README line, and drafts the CHANGELOG section from the
-     commits since the last release. The workflow opens a
-     `release/vX.Y.Z` PR with it.
-  2. Reword the summary in that PR and merge it. **The merge is the owner's
-     approval for that version**: *Release on merge* tags the merge commit
-     and dispatches *Build, test and release* (`android.yml`) from the tag
-     with `publish_release=true`.
-
-  Preview the draft with `just prepare-release-dry`. The terminal route
-  (`tools/bump-version.sh` plus a manual dispatch) still works. The
-  repository setting "Allow GitHub Actions to create and approve pull
-  requests" must be on for step 1 to open the PR.
+  commit, and a local build adds `-dev`.
 - **The attached APK is `assembleDebug`, deliberately.** It is signed with the
   project key (the runner's debug key on a fork without the secrets) and stays
   debuggable so `run-as` can pull the log file. `assembleRelease` is minified

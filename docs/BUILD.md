@@ -91,6 +91,11 @@ Each of these cost a build cycle; recorded so nobody repeats them.
 | `Comparable<Nothing> & Serializable` | `writeCharacteristic`/`writeDescriptor` return `Int`; mixing one branch with a `Boolean` branch makes the `if/else` unify to `Comparable & Serializable` |
 | `suspend fun withLock ... only from a coroutine` | `disconnect()` called `withLock` but was not `suspend` |
 
+## Releasing
+
+Cutting a release (two clicks, then automatic) is documented in
+[RELEASING.md](RELEASING.md).
+
 ## Verify a downloaded APK
 
 CI attaches `assembleDebug`, which installs with a plain `adb install` and stays
