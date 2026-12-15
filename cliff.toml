@@ -60,8 +60,11 @@ topo_order = false
 sort_commits = "oldest"
 # The HTML comment orders the groups; `striptags` removes it from the heading.
 commit_parsers = [
-  { message = "^release: bump", skip = true },
-  { message = "^Revert \"release: bump", skip = true },
+  # Version bumps: "release: bump to X (N)" from tools/bump-version.sh, and
+  # "release: vX.Y.Z (N)" from the release PR (and edits to it), plus reverts
+  # of either.
+  { message = "^release[:(]", skip = true },
+  { message = "^Revert \"release[:(]", skip = true },
   { message = "^feat", group = "<!-- 0 -->Features" },
   { message = "^fix", group = "<!-- 1 -->Fixes" },
   { message = "^perf", group = "<!-- 2 -->Performance" },
