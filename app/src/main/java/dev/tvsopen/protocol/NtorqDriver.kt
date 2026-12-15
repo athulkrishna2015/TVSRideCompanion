@@ -228,7 +228,12 @@ internal object NtorqFrames {
             FieldSpec(Field.ACCUMULATED_FUEL_INJECTION_TIME, 3, length = 2),
             FieldSpec(Field.BAROMETRIC_PRESSURE, 6),
             FieldSpec(Field.INTAKE_AIR_TEMPRATURE, 7),
-            FieldSpec(Field.ENGINE_TEMPRATURE, 8),
+            // Live capture 2026-12-15 (cold soak raw 86–91, warm-running
+            // plateau 137–139): the vendor TI temperature encoding is
+            // raw − 40 °C, same as the TFT path below. Without the bias
+            // a cold engine read ~90 °C and the thermal thresholds
+            // (warm 60 / hot 100) could never behave.
+            FieldSpec(Field.ENGINE_TEMPRATURE, 8, bias = -40),
             FieldSpec(Field.FUEL_INJECTION_TIME, 9, length = 2),
             FieldSpec(Field.BATTERY_VOLTAGE, 11),
             FieldSpec(Field.ENGINE_RUNNING_TIME, 12, length = 2),

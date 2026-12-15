@@ -94,7 +94,10 @@ internal object JupiterFrames {
             FieldSpec(Field.MANIFOLD_AIR_PRESSURE, 5),
             FieldSpec(Field.BAROMETRIC_PRESSURE, 6),
             FieldSpec(Field.INTAKE_AIR_TEMPRATURE, 7),
-            FieldSpec(Field.ENGINE_TEMPRATURE, 8),
+            // Same TI temperature encoding as the Ntorq SM4 (raw − 40 °C);
+            // see NtorqDriver.SM4. Jupiter has no live capture yet, so this
+            // follows the family encoding rather than the raw byte.
+            FieldSpec(Field.ENGINE_TEMPRATURE, 8, bias = -40),
             FieldSpec(Field.BAROMETRIC_PRESSURE, 9, length = 2),
             // raw x 0.1 V, no offset: 121 -> 12.1 V. Dex-verified.
             FieldSpec(Field.BATTERY_VOLTAGE, 11),

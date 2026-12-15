@@ -70,6 +70,11 @@ __pycache__/
 # Rider captures kept outside version control
 capturas para analizar/
 
+# Live-session captures (dash videos, pulled device logs, extracted frames).
+# They contain the rider's location, cluster identity and daily routine —
+# kept on disk next to the project for reference, never committed.
+live-captures/
+
 # Reported private information (GitHub Trust & Safety, 2026-12-08).
 # Kept on this device for research, never published again.
 docs/PROTOCOL.md

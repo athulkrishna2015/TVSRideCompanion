@@ -26,7 +26,8 @@ The release adds every commit since the previous release on its own.
 ## v4.1.1 — 2026-12-15 (versionCode 52)
 
 A build and release update: no change to the app itself since v4.1.0, but
-releases are now named, checksummed and verifiable.
+releases are now named, checksummed and verifiable. Also fixes engine
+temperature decoding (raw-as-degrees bug).
 
 - The APK is now `TVSRide-v<version>.apk` (it was `app-debug.apk`).
   Development builds from CI add the commit, `TVSRide-v4.1.1-a1b2c3d.apk`,

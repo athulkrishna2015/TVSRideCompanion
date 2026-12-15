@@ -90,7 +90,9 @@ class InboundLayoutPinTest {
         assertEquals(0x2324L, f.field(Field.ACCUMULATED_FUEL_INJECTION_TIME))
         assertEquals(0x26L, f.field(Field.BAROMETRIC_PRESSURE))
         assertEquals(0x27L, f.field(Field.INTAKE_AIR_TEMPRATURE))
-        assertEquals(0x28L, f.field(Field.ENGINE_TEMPRATURE))
+        // Raw byte 0x28 with the −40 °C encoding bias (live-verified
+        // 2026-12-15: cold raw 86–91, warm plateau 137–139).
+        assertEquals(0L, f.field(Field.ENGINE_TEMPRATURE))
         assertEquals(0x292AL, f.field(Field.FUEL_INJECTION_TIME))
         assertEquals(0x2BL, f.field(Field.BATTERY_VOLTAGE))
         assertEquals(0x2C2DL, f.field(Field.ENGINE_RUNNING_TIME))
@@ -271,6 +273,21 @@ class InboundLayoutPinTest {
         assertNotEquals(n, j)
     }
 
+    @Test
+    fun `ntorq SM4 engine temperature applies the minus-40 encoding`() {
+        // Live values (2026-12-15): cold-soak raw 86-91, warm-running
+        // plateau 137-139. Decoded at raw-as-degrees these read 90/138;
+        // with the vendor encoding both land in plausible oil temps.
+        fun sm4(engineRaw: Int): ByteArray = ByteArray(20).also {
+            it[0] = 0x5A
+            it[1] = 0x18
+            it[8] = engineRaw.toByte()
+            it[19] = 0xFF.toByte()
+        }
+        assertEquals(98L, ntorq.decode(sm4(138))!!.field(Field.ENGINE_TEMPRATURE))
+        assertEquals(46L, ntorq.decode(sm4(86))!!.field(Field.ENGINE_TEMPRATURE))
+    }
+
     // ---- Jupiter ENGINE (0x18) and the duplicated field -------------------
 
     @Test
@@ -280,7 +297,8 @@ class InboundLayoutPinTest {
         assertEquals(0x2324L, f.field(Field.ACCUMULATED_FUEL_INJECTION_TIME))
         assertEquals(0x25L, f.field(Field.MANIFOLD_AIR_PRESSURE))
         assertEquals(0x27L, f.field(Field.INTAKE_AIR_TEMPRATURE))
-        assertEquals(0x28L, f.field(Field.ENGINE_TEMPRATURE))
+        // Raw byte 0x28 with the −40 °C encoding bias (see Ntorq SM4 above).
+        assertEquals(0L, f.field(Field.ENGINE_TEMPRATURE))
         assertEquals(0x2BL, f.field(Field.BATTERY_VOLTAGE))
         assertEquals(0x2C2DL, f.field(Field.ENGINE_RUNNING_TIME))
         assertEquals(0x2E2FL, f.field(Field.DISTANCE_TRAVELED))
