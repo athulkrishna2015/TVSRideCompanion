@@ -170,6 +170,22 @@ internal interface RecentsStore {
     fun add(entry: String)
 }
 
+/**
+ * Drops search results that arrive for a query the rider has already
+ * edited past. Live typing fires overlapping Nominatim requests; only
+ * the newest query's answer may reach the list.
+ */
+internal class StaleSearchGuard {
+    private var current: String = ""
+
+    fun setCurrent(q: String) {
+        current = q.trim()
+    }
+
+    /** True when [q] is still the text in the field (apply the result). */
+    fun accepts(q: String): Boolean = q.trim() == current
+}
+
 /** Camera to restore after a recreated MapView. */
 internal data class MapCamera(val center: LatLon, val zoom: Double)
 
