@@ -6,6 +6,9 @@ import java.util.Locale
 /** Below this distance the phrase switches from "IN 200M LFT" to "LFT NOW". */
 private const val NOW_DISTANCE_M = 50
 
+/** Longest action word taken from provider wording (`START`, `MERGE`, …). */
+private const val MAX_ACTION_TOKEN_CHARS = 5
+
 private const val METRES_PER_KM = 1000
 
 /** At/above this, the countdown drops the decimal (`8K`, not `8.0K`-style `10.0K`). */
@@ -130,7 +133,7 @@ data class NavInstruction(
         return when (token) {
             "CONTINUE", "STRAIGHT", "HEAD" -> "STAY"
             "ARRIVE", "ARRIVED", "ARRIVAL", "DESTINATION", "DEST" -> "DEST"
-            else -> if (token.any { it.isLetter() }) token.take(5) else "GO"
+            else -> if (token.any { it.isLetter() }) token.take(MAX_ACTION_TOKEN_CHARS) else "GO"
         }
     }
 
