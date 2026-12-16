@@ -398,6 +398,7 @@ class RideService : android.app.Service() {
                                 etaMinutes = hud.etaMinutes,
                                 pictogram = hud.pictogramId,
                                 provider = hud.provider.orEmpty(),
+                                remainingMeters = hud.remainingMeters,
                             ).takeIf { hud.active },
                         )
                     }

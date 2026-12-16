@@ -27,6 +27,7 @@ import dev.tvsopen.nav.maps.PlaceResult
 import dev.tvsopen.nav.maps.RouteData
 import dev.tvsopen.nav.maps.UrlConnectionHttpGet
 import dev.tvsopen.nav.maps.VoiceGuide
+import dev.tvsopen.nav.maps.offRouteM
 import dev.tvsopen.nav.maps.progressAt
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.session.HudState
@@ -229,6 +230,11 @@ internal class MapNavViewModel(
     private var hintRoute: RouteData? = null
     private var lastAlongM: Double? = null
 
+    // Last fix stamp/speed, for dead-reckoning when fixes stop arriving
+    // (screen off, OEM background freeze) — see [progressForTick].
+    private var lastFixAtMs: Long? = null
+    private var lastSpeedMps: Float = 0f
+
     private var searchJob: Job? = null
     private var startJob: Job? = null
     private var rerouteJob: Job? = null
@@ -300,6 +306,8 @@ internal class MapNavViewModel(
     // ---- GPS ---------------------------------------------------------------
 
     private fun onFix(fix: LocationFix) {
+        lastFixAtMs = clock()
+        fix.speedMps?.let { lastSpeedMps = it }
         _state.update {
             val speed = fix.speedMps
             it.copy(
@@ -333,7 +341,7 @@ internal class MapNavViewModel(
             hintRoute = r
             lastAlongM = null
         }
-        val p = progressAt(r, at, lastAlongM)
+        val p = progressForTick(r, at)
         lastAlongM = p.alongM
         _state.update { it.copy(progress = p) }
         hud.update {
@@ -342,6 +350,7 @@ internal class MapNavViewModel(
                 instructionTitle = p.instruction,
                 street = p.street,
                 distanceMeters = p.distanceMeters,
+                remainingMeters = p.remainingMeters.toInt(),
                 etaMinutes = p.etaMinutes,
                 pictogramId = p.pictogram,
                 provider = IN_APP_PROVIDER,
@@ -351,6 +360,34 @@ internal class MapNavViewModel(
         // One reroute at a time: while one is in flight the timer is not
         // fed, so a slow fetch cannot start a second one 10 s later.
         if (rerouteJob?.isActive != true) checkReroute(at, s.destination, p.offRouteM)
+    }
+
+    /**
+     * Progress for one engine tick.
+     *
+     * Fixes can stop arriving for minutes with the screen off (OEM
+     * background freeze despite the location foreground-service type):
+     * field evidence 2026-12-16 is a HUD pinned at one instruction —
+     * same distance, same pictogram — for a whole 17-minute ride, then
+     * snapping current the second the rider woke the phone. While the
+     * fix is stale and the rider was moving, dead-reckon along the route
+     * at the last known speed so the countdown keeps moving; the next
+     * real fix re-projects and corrects any drift. Off-route distance
+     * always comes from the real position, so rerouting stays honest.
+     */
+    private fun progressForTick(r: RouteData, at: LatLon): NavProgress {
+        val fixAt = lastFixAtMs
+        val staleMs = if (fixAt == null) 0L else (clock() - fixAt).coerceAtLeast(0)
+        val hint = lastAlongM
+        return if (fixAt != null && staleMs > STALE_FIX_MS &&
+            lastSpeedMps > MIN_EXTRAPOLATE_MPS && hint != null
+        ) {
+            val extrapolated = (hint + lastSpeedMps * (staleMs / 1000.0))
+                .coerceIn(0.0, r.totalDistanceM)
+            progressAt(r, extrapolated).copy(offRouteM = offRouteM(r, at))
+        } else {
+            progressAt(r, at, hint)
+        }
     }
 
     private fun checkReroute(at: LatLon, dest: LatLon?, offRouteM: Double) {
@@ -530,6 +567,12 @@ internal class MapNavViewModel(
     companion object {
         /** One engine tick per second, matching the GPS fix interval. */
         const val TICK_INTERVAL_MS = 1_000L
+
+        /** Fixes older than this are treated as starved; see [progressForTick]. */
+        const val STALE_FIX_MS = 5_000L
+
+        /** Below this speed dead-reckoning would invent motion that is not there. */
+        const val MIN_EXTRAPOLATE_MPS = 1f
 
         fun factory(app: Application): ViewModelProvider.Factory = viewModelFactory {
             initializer {

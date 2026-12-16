@@ -25,6 +25,27 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.6 — 2026-12-16 (versionCode 57)
+
+Navigation on the cluster now reads like the official app — a live
+countdown phrase on the one free-text line — and the in-app countdown no
+longer freezes when GPS delivery pauses screen-off.
+
+- Fixed: **nav:** the text line carries the official-style phrase
+  (`IN 200M LFT` → `IN 50M LFT` → `LFT NOW`, `STAY 8K` on long legs)
+  rebuilt from the live distance every tick, instead of a clipped
+  rolling maneuver. The full 12-character line is used: line 1 is
+  firmware-rendered distance (settled by live console capture).
+- Fixed: **nav:** long place names scroll on their own slots while the
+  turn is far instead of being cut off behind arrows and ETA suffixes;
+  the street line is now the place name only.
+- Fixed: **in-app navigation:** when GPS fixes stop (screen off / OEM
+  background freeze), progress dead-reckons along the route at the last
+  known speed so the countdown keeps moving, and snaps back on the next
+  real fix. Location also listens on the network provider now.
+- Fixed: **nav:** the control frame carries the total remaining
+  distance when the provider knows it, like the official app.
+
 ## v4.1.5 — 2026-12-15 (versionCode 56)
 
 Alert and greeting frames are no longer silently lost, repeat calls stop

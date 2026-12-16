@@ -427,12 +427,16 @@ were wrong. A live cluster is worth more than a year of reading an APK.
 
 - **Fuel scale.** One capture with fuel in the tank is the second anchor; two
   points fix the mapping.
-- **Cluster alpha-numeric layout.** The display is asymmetric: **line 1 has 10
-  characters, line 2 has 12**. `FUEL EMPTY` fits on line 1; the manual's
-  navigation strings show line 2 fits 12. The 17-character packet placement
-  (wrap, scroll, truncate, or single-line use) still needs a live capture.
-  `RowChars.NTORQ_LINE_1 = 10` and `RowChars.NTORQ_LINE_2 = 12` model the
-  requested simulator geometry.
+- **Cluster alpha-numeric layout — settled by live capture (2026-12-16).** The
+  display is asymmetric: **line 1 has 10 characters, line 2 has 12**. Line 1 is
+  firmware-rendered (distance-to-turn integer + pictogram from the `0x4E`
+  control frame); app text belongs only on line 2 (`0x5B 0x4F`, 12 chars),
+  which carries the countdown phrase (`IN 200M LFT` … `LFT NOW`) sharing
+  slots with the rolling street name while far from a turn. The second
+  channel `0x5B 0x50` was never observed rendering on the Ntorq 125 Race
+  (dash video, six sampled minutes) — sending it is harmless, expecting it
+  to show is not. `RowChars.NTORQ_LINE_1 = 10` (firmware line, documentation
+  only) and `NTORQ_LINE_2 = 12` (the app text line).
 - **Caller ID and SMS**, end to end: an incoming call should light the green LED
   and show the number.
 - **Bike mode**, never exercised on hardware.

@@ -1,5 +1,11 @@
 package dev.tvsopen.nav
 
+import dev.tvsopen.protocol.PictogramId
+import java.util.Locale
+
+/** Below this distance the phrase switches from "IN 200M LFT" to "LFT NOW". */
+private const val NOW_DISTANCE_M = 50
+
 /**
  * One turn-by-turn instruction, normalised across map providers.
  */
@@ -14,6 +20,8 @@ data class NavInstruction(
     /** Resolved cluster pictogram id, or null when unresolved. */
     val pictogram: Int?,
     val provider: String,
+    /** Total route distance remaining, metres; 0 when the provider does not say. */
+    val remainingMeters: Int = 0,
 ) {
     /**
      * Best single line for this cluster's display.
@@ -45,54 +53,98 @@ data class NavInstruction(
         return RollingText.window(full, maxChars, tick)
     }
 
-    /** Line 1: the maneuver only, with its arrow. Place names belong on line 2. */
-    fun maneuverLine(maxChars: Int = RowChars.NTORQ_LINE_1, tick: Int = 0): String {
-        // Maps often posts only a distance as the title. Line 1 still has to
-        // say something; never fall back to the street, that belongs on line 2.
-        val maneuver = title.takeIf { it.isNotBlank() } ?: "GO"
-        val compressed = NavShortCodes.compress(maneuver)
-        val arrow = NavShortCodes.asciiArrow(pictogram)
-        val full = if (arrow.isNotEmpty()) "$arrow $compressed".trim() else compressed
-        return RollingText.window(full, maxChars, tick)
+    /**
+     * The free-text line in the official app's phrasing: the countdown and
+     * the action in one short string — `IN 200M LFT`, `IN 100M LFT`,
+     * `IN 50M LFT`, `LFT NOW`; `STAY 8K` on a long leg; `ARRIVED` at the
+     * end. Rebuilt from the live distance on every send, so it needs no
+     * rolling window and the tail is never clipped: the longest form fits
+     * the 12-character line by construction (`IN 1.2K RND2`).
+     *
+     * The cluster firmware already renders the distance-to-turn integer
+     * above this line from the control frame (seen on the console,
+     * 2026-12-16); the text line carries the same countdown in words so
+     * the instruction reads as one phrase at a glance. No ASCII arrow
+     * prefix: the control frame's pictogram byte carries the glyph, and
+     * the arrow used to eat the columns the place name needed.
+     */
+    fun countdownLine(maxChars: Int = RowChars.NTORQ): String {
+        val action = actionToken()
+        val d = distanceMeters
+        val text = when {
+            // -1 is NavParsing's "unknown distance" sentinel; the bridge
+            // waits for a real distance, but never invent one here either.
+            d < 0 -> action
+            action == "DEST" -> if (d < NOW_DISTANCE_M) "ARRIVED" else "DEST ${countdownDistance(d)}"
+            action == "STAY" -> if (d < NOW_DISTANCE_M) "STRAIGHT" else "STAY ${countdownDistance(d)}"
+            d < NOW_DISTANCE_M -> "$action NOW"
+            else -> "IN ${countdownDistance(d)} $action"
+        }
+        return if (text.length <= maxChars) text else text.take(maxChars)
     }
 
-    /** Line 2: the place/street, with ETA and distance when known. */
-    fun streetLine(maxChars: Int = RowChars.NTORQ_LINE_2, tick: Int = 0): String {
-        // Fit only the place name. Applying the dictionary to the combined
-        // metrics line abbreviated "Example Road" into an initial and lost the
-        // street entirely on a 12-character row.
-        val place = NavShortCodes.fitStreet(street, maxChars)
-        val raw = listOf(
-            place,
-            if (etaMinutes > 0) "ETA ${etaMinutes}m" else "",
-            if (distanceMeters >= 1000)
-                "${distanceMeters / 1000}Km ${distanceMeters % 1000}m"
-            else if (distanceMeters > 0) "${distanceMeters}m" else "",
-        ).filter { it.isNotEmpty() }.joinToString(" ")
-        return RollingText.window(NavShortCodes.compress(raw), maxChars, tick)
+    /** Short action word (`LFT`, `RGT`, `UTN`, `RND2`, `STAY`, `DEST`); pictogram first. */
+    fun actionToken(): String = pictogram?.let { pictogramAction(it) } ?: titleAction()
+
+    private fun pictogramAction(pic: Int): String? = when (pic) {
+        PictogramId.TURN_LEFT, PictogramId.TAKE_NEXT_LEFT, PictogramId.LEFT_AT_JUNCTION,
+        PictogramId.LEFT_AT_FORK, PictogramId.TAKE_LEFT_AT_JUNCTION,
+        PictogramId.LEFT_AFTER_RIGHT_CURVE -> "LFT"
+        PictogramId.SHARP_LEFT, PictogramId.SHARP_LEFT_AT_JUNCTION -> "SHL"
+        PictogramId.SLIGHT_LEFT, PictogramId.CONTINUE_LEFT -> "SLG"
+        PictogramId.TURN_RIGHT, PictogramId.TAKE_NEXT_RIGHT, PictogramId.RIGHT_AT_JUNCTION,
+        PictogramId.RIGHT_AT_FORK, PictogramId.TAKE_RIGHT_AT_JUNCTION,
+        PictogramId.RIGHT_AFTER_LEFT_CURVE -> "RGT"
+        PictogramId.SHARP_RIGHT, PictogramId.SHARP_RIGHT_AT_JUNCTION -> "SHR"
+        PictogramId.SLIGHT_RIGHT, PictogramId.CONTINUE_RIGHT -> "SRG"
+        PictogramId.U_TURN, PictogramId.U_TURN_LEGACY -> "UTN"
+        PictogramId.CONTINUE_STRAIGHT, PictogramId.CONTINUE_STRAIGHT_21 -> "STAY"
+        PictogramId.DESTINATION -> "DEST"
+        PictogramId.EXIT_HIGHWAY, PictogramId.EXIT_HIGHWAY_34 -> "EXT"
+        PictogramId.ENTER_HIGHWAY, PictogramId.ENTER_HIGHWAY_35 -> "MRG"
+        PictogramId.ROUNDABOUT_EXIT_45 -> "RND1"
+        PictogramId.ROUNDABOUT_EXIT_90 -> "RND2"
+        PictogramId.ROUNDABOUT_EXIT_135 -> "RND3"
+        // 180° is also the bare-roundabout id upstream, so no number: claiming
+        // "exit 4" for a plain "roundabout ahead" would mislead.
+        PictogramId.ROUNDABOUT_EXIT_180 -> "RND"
+        PictogramId.ROUNDABOUT_EXIT_225 -> "RND5"
+        PictogramId.ROUNDABOUT_EXIT_270 -> "RND6"
+        PictogramId.ROUNDABOUT_EXIT_315 -> "RND7"
+        else -> null // compass headings, ferries: fall back to the wording
+    }
+
+    private fun titleAction(): String {
+        val token = NavShortCodes.compress(title).split(' ').firstOrNull().orEmpty()
+            .filter { it.isLetterOrDigit() || it == '-' }
+            .uppercase()
+        return when (token) {
+            "CONTINUE", "STRAIGHT", "HEAD" -> "STAY"
+            "ARRIVE", "ARRIVED", "ARRIVAL", "DESTINATION", "DEST" -> "DEST"
+            else -> if (token.any { it.isLetter() }) token.take(5) else "GO"
+        }
+    }
+
+    /** Countdown distance in TVS's rendering: `200M`, `1.2K`, `8K`, `65K`. */
+    private fun countdownDistance(d: Int): String = when {
+        d < 1000 -> "${d}M"
+        d < 10_000 -> {
+            val oneDecimal = String.format(Locale.US, "%.1f", d / 1000.0)
+            (if (oneDecimal.endsWith(".0")) oneDecimal.dropLast(2) else oneDecimal) + "K"
+        }
+        else -> "${d / 1000}K"
     }
 
     /**
-     * The ETA / distance line, in TVS's own rendering.
+     * The place-name line: the street only, rolling when it overflows.
      *
-     * `10Km 700m` for multi-kilometre distances (as the manual prints it),
-     * plain metres below that. Truncated to the row: without the take, a
-     * `"ETA 3m 2Km 320m"` line overran the 10-character maneuver row and the
-     * cluster clipped the distance off the end. Rolls like [displayLine] when
-     * it still overflows.
+     * ETA and distance suffixes used to be appended here and pushed the
+     * place name out of its own row (field-reported: names cut off). The
+     * countdown now lives in [countdownLine] and the control frame, so
+     * this line is nothing but the name, read over successive windows.
      */
-    fun metricsLine(maxChars: Int = RowChars.NTORQ_LINE_1, tick: Int = 0): String {
-        val d = when {
-            // -1 is NavParsing's "unknown distance" sentinel. Never ship it as
-            // "-1m", and never turn it into an invented "0m" on the cluster.
-            distanceMeters < 0 -> ""
-            distanceMeters >= 1000 -> "${distanceMeters / 1000}Km ${distanceMeters % 1000}m"
-            else -> "${distanceMeters}m"
-        }
-        val raw = listOf(
-            if (etaMinutes > 0) "ETA ${etaMinutes}m" else "",
-            d,
-        ).filter { it.isNotEmpty() }.joinToString(" ")
-        return RollingText.window(NavShortCodes.compress(raw), maxChars, tick)
+    fun streetLine(maxChars: Int = RowChars.NTORQ_LINE_2, tick: Int = 0): String {
+        val place = NavShortCodes.compress(NavShortCodes.fitStreet(street, maxChars))
+        return RollingText.window(place, maxChars, tick)
     }
 }

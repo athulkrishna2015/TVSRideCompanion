@@ -146,19 +146,32 @@ class RowWidthTest {
     }
 
     @Test
-    fun `metricsLine fits the maneuver row`() {
-        // Without truncation this was 14 characters on a 10-character row and
-        // the cluster clipped the distance — the very number the line exists for.
+    fun `countdownLine phrases the distance like the official app`() {
+        // One free-text line: "IN 200M LFT" counting down to "LFT NOW",
+        // "STAY 8K" on a long leg, "ARRIVED" at the end. Every form fits
+        // the 12-character row by construction.
         val step = NavInstruction(
             title = "Turn left",
             street = "Example Road",
-            distanceMeters = 2320,
+            distanceMeters = 200,
             etaMinutes = 3,
             pictogram = 0,
             provider = "test",
         )
-        assertEquals("ETA 3m 2Km", step.metricsLine())
-        assertEquals(RowChars.NTORQ_LINE_1, step.metricsLine().length)
+        assertEquals("IN 200M LFT", step.countdownLine())
+        assertEquals("IN 100M LFT", step.copy(distanceMeters = 100).countdownLine())
+        assertEquals("IN 50M LFT", step.copy(distanceMeters = 50).countdownLine())
+        assertEquals("LFT NOW", step.copy(distanceMeters = 49).countdownLine())
+        assertEquals("IN 1.2K LFT", step.copy(distanceMeters = 1200).countdownLine())
+        assertEquals("STAY 8K", step.copy(pictogram = 7, distanceMeters = 8000).countdownLine())
+        assertEquals("ARRIVED", step.copy(pictogram = 8, distanceMeters = 10).countdownLine())
+        assertEquals("DEST 300M", step.copy(pictogram = 8, distanceMeters = 300).countdownLine())
+        assertEquals("RND2 NOW", step.copy(pictogram = 66, distanceMeters = 20).countdownLine())
+        assertEquals("UTN NOW", step.copy(pictogram = 6, distanceMeters = 0).countdownLine())
+        for (d in listOf(0, 49, 50, 999, 1000, 12345, 99999)) {
+            val line = step.copy(distanceMeters = d).countdownLine()
+            assertTrue("'$line' overflows the row", line.length <= RowChars.NTORQ_LINE_2)
+        }
     }
 
     @Test
@@ -227,11 +240,12 @@ class RowWidthTest {
     }
 
     @Test
-    fun `the maneuver is built for line one and metrics for line two`() {
-        // NavigationBridge passes firstTextRowChars to displayLine and
-        // secondTextRowChars to metricsLine. They were swapped, so the turn
-        // was rolled through a 12-cell window and then clipped on the real
-        // 10-cell line. The widths are a contract, not an implementation detail.
+    fun `the phrase and the place are built for the twelve character text line`() {
+        // Live console capture (2026-12-16): line 1 is firmware-rendered
+        // distance next to the pictogram; the app's one free-text line is
+        // line 2 at 12 characters. Building the phrase for the 10-char
+        // firmware line wasted two columns, and appending ETA/distance to
+        // the place pushed long names off their own row.
         val step = NavInstruction(
             title = "Turn right onto Example Road beyond the junction",
             street = "Example Road",
@@ -240,17 +254,15 @@ class RowWidthTest {
             pictogram = 3,
             provider = "test",
         )
-        val maneuver = step.displayLine(RowChars.NTORQ_LINE_1)
-        val metrics = step.metricsLine(RowChars.NTORQ_LINE_2)
-        assertEquals(RowChars.NTORQ_LINE_1, maneuver.length)
-        assertEquals(RowChars.NTORQ_LINE_2, metrics.length)
-        assertTrue("the full distance must fit line 2, got '$metrics'", metrics.contains("2Km"))
+        val phrase = step.countdownLine(RowChars.NTORQ_LINE_2)
+        assertEquals("IN 2.3K RGT", phrase)
+        assertEquals("Example Rd", step.streetLine(RowChars.NTORQ_LINE_2))
     }
 
     @Test
     fun `an unknown distance never reaches the cluster as minus one or zero`() {
         // "Starting navigation…" has no distance. The control frame has no
-        // unknown value, so the bridge waits; the metrics line must at least
+        // unknown value, so the bridge waits; the phrase must at least
         // never render the sentinel or invent a zero.
         val step = NavInstruction(
             title = "Starting navigation",
@@ -259,12 +271,12 @@ class RowWidthTest {
             pictogram = null,
             provider = "test",
         )
-        assertEquals("", step.metricsLine())
-        assertEquals("ETA 4m", step.copy(etaMinutes = 4).metricsLine())
+        assertEquals("START", step.countdownLine())
+        assertEquals("START", step.copy(etaMinutes = 4).countdownLine())
     }
 
     @Test
-    fun `maneuver and place occupy separate rolling lines`() {
+    fun `phrase and place occupy the text line in turn, never clipped`() {
         val step = NavInstruction(
             title = "Turn left onto Hill View Road",
             street = "Example Road - Hill Route",
@@ -273,18 +285,19 @@ class RowWidthTest {
             pictogram = 0,
             provider = "test",
         )
-        assertTrue("line 1 must start with the turn arrow and code, got '${step.maneuverLine()}'",
-            step.maneuverLine().startsWith("<- LFT"))
-        // The place and metrics roll on line 2 rather than being clipped.
+        assertEquals("IN 2.3K LFT", step.countdownLine())
+        // The place rolls on its own line rather than being clipped, and
+        // carries no ETA/distance suffix competing for the row.
         val head = step.streetLine()
         assertEquals(RowChars.NTORQ_LINE_2, head.length)
-        assertTrue("line 2 must show the street", head.contains("Example"))
+        assertTrue("the street line must show the street", head.contains("Example"))
+        assertTrue("no ETA suffix on the place line, got '$head'", !"ETA" in head)
         val moved = step.streetLine(tick = 5)
-        assertTrue("line 2 must scroll", moved != head)
+        assertTrue("the street line must scroll", moved != head)
     }
 
     @Test
-    fun `a distance only title never puts the place on line one`() {
+    fun `a distance only title never puts the place in the phrase`() {
         val step = NavInstruction(
             title = "",
             street = "Example Road",
@@ -293,7 +306,7 @@ class RowWidthTest {
             pictogram = null,
             provider = "test",
         )
-        assertEquals("GO", step.maneuverLine())
-        assertTrue("place belongs on line 2", step.streetLine().contains("Example"))
+        assertEquals("IN 6.9K GO", step.countdownLine())
+        assertTrue("place belongs on the street line", step.streetLine().contains("Example"))
     }
 }

@@ -44,9 +44,10 @@ data class HudState(
  * ## Text cycling
  *
  * The cluster firmware renders the distance-to-turn integer itself on line 1
- * next to the arrow. Only one line of free text remains, and it is 17
- * characters. Sending alternating street name and trip metrics every few
- * seconds (per the Jupiter report §4.2) is what makes the small line useful.
+ * next to the arrow (live console capture, 2026-12-16). Only one line of
+ * free text remains — 12 characters on the Ntorq, 17 on the Jupiter — so
+ * that line carries the countdown phrase, sharing slots with the rolling
+ * street name while the turn is far, instead of both competing at once.
  */
 // Three of the seven parameters are loop intervals with production defaults,
 // there only so a test can run the loops without real time.
@@ -80,8 +81,12 @@ class NavigationBridge(
     /** Ntorq second-line width, which is where the street/distance row goes. */
     var secondTextRowChars: Int = RowChars.NTORQ_LINE_2
 
-    /** Ntorq first-line width, which is where the maneuver goes. */
-    var firstTextRowChars: Int = RowChars.NTORQ_LINE_1
+    /**
+     * Primary free-text line width. Line 1 is firmware-rendered (distance
+     * + pictogram from the control frame), so the app's text line is the
+     * 12-character line 2 on the Ntorq.
+     */
+    var firstTextRowChars: Int = RowChars.NTORQ_LINE_2
 
     init {
         // Row widths are a property of the cluster, not the protocol. The
@@ -262,12 +267,16 @@ class NavigationBridge(
     companion object {
         private const val TAG = "NavBridge"
 
-        /** Row widths (line 1, line 2) per cluster family. */
+        /**
+         * Row widths (primary text, secondary text) per cluster family.
+         * The Ntorq's line 1 is firmware-rendered distance, so both app
+         * text channels target the one 12-character free-text line.
+         */
         internal fun rowCharsFor(model: VehicleModel): Pair<Int, Int> =
             if (model == VehicleModel.JUPITER_110 || model == VehicleModel.JUPITER_125) {
                 RowChars.JUPITER to RowChars.JUPITER
             } else {
-                RowChars.NTORQ_LINE_1 to RowChars.NTORQ_LINE_2
+                RowChars.NTORQ_LINE_2 to RowChars.NTORQ_LINE_2
             }
     }
 }

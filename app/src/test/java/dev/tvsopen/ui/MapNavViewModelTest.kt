@@ -307,6 +307,29 @@ class MapNavViewModelTest {
     }
 
     @Test
+    fun `stale fixes dead-reckon along the route instead of freezing the countdown`() {
+        // Field evidence 2026-12-16: GPS delivery stopped screen-off (OEM
+        // background freeze) and the HUD sat at one instruction for a whole
+        // ride. The ticker must keep the countdown moving at the last
+        // known speed until a real fix resumes and snaps it back.
+        vm.onScreenShown()
+        location.emit(start, speedMps = 10f)
+        vm.pickResult(dest)
+        http.routeAnswers.addLast { okRoute }
+        vm.startNavigation()
+        io.runAll()
+        assertEquals(1113, hud.state.distanceMeters)
+
+        now += 20_000
+        vm.onTick()
+        assertEquals(913, hud.state.distanceMeters) // 1113 - 10 m/s * 20 s
+
+        // A fresh fix at the old spot re-projects and corrects the drift.
+        location.emit(start, speedMps = 10f)
+        assertEquals(1113, hud.state.distanceMeters)
+    }
+
+    @Test
     fun `start needs a fix and a destination`() {
         vm.onScreenShown()
         vm.pickResult(dest)

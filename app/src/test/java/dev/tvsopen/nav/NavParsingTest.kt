@@ -220,9 +220,12 @@ class NavParsingTest {
             distanceMeters = p.distanceMeters, etaMinutes = p.etaMinutes,
             pictogram = p.pictogram, provider = "com.tvsm.connect",
         )
+        // The street field is empty for this provider shape, so the place
+        // line is blank rather than carrying the garbled metrics head; the
+        // countdown phrase carries the instruction on the text line.
         val line2 = instruction.streetLine()
-        assertTrue("line 2 should carry clean ETA, was: $line2", line2.contains("ETA 3m"))
-        assertTrue("line 2 must not contain the garbled metrics head, was: $line2", !("11 40" in line2))
+        assertTrue("line 2 must be blank without a street, was: $line2", line2.isEmpty())
+        assertEquals("IN 2.3K LFT", instruction.countdownLine(maxChars = RowChars.NTORQ_LINE_2))
     }
 
     @Test

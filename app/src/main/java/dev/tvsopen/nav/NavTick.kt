@@ -36,6 +36,9 @@ internal data class NavTickState(
 private val NUMBER_RUN = Regex("\\d[\\d.,]*")
 private val SPACE_RUN = Regex("\\s+")
 
+/** Beyond this distance to the turn, the street name may take the text line's slot. */
+private const val STREET_SLOT_MIN_M = 300
+
 /**
  * Identity of one rolling line, stable across provider reposts of the
  * same instruction. Providers embed fresh numbers in the strings
@@ -84,8 +87,9 @@ internal sealed interface NavTick {
         /** Null when the glyph is unchanged or the driver has no such channel. */
         val pictogram: ByteArray?,
         /**
-         * `0x5B 0x4F`. The maneuver line with two rows; with one row, the
-         * maneuver line or the street line, whichever is due.
+         * `0x5B 0x4F`, the one free-text line: the countdown phrase, or
+         * (far from the turn, on its slots) the street window. With one
+         * row, the phrase and street alternate by [showingMetrics].
          */
         val primaryText: ByteArray?,
         /** `0x5B 0x50`, the street line. Only built when [twoRows]. */
@@ -143,36 +147,25 @@ private fun planSend(
         streetTick = 0
     }
     val nav = step.toNavStep()
-    // Both cluster lines are always populated together: the
-    // maneuver (compressed + arrow, line 1) and the ETA/distance
-    // (line 2). Each rolls independently when it overflows its
-    // row. The control frame advertises rows = 2 so the cluster
-    // shows both at once instead of alternating.
-    // The maneuver goes on line 1 (10 chars); the street /
-    // ETA row on line 2 (12). These were passed backwards, so
-    // the turn was built for a 12-cell row and clipped.
-    // Rider's layout: line 1 is the maneuver (turn / U-turn),
-    // line 2 is the place name and trip metrics, both rolling.
-    val maneuver = step.maneuverLine(firstRowChars, maneuverTick)
-    val fullMetrics = step.streetLine(secondRowChars, streetTick)
-
-    // Two lines when the driver has a second row, else alternate.
+    // What the cluster actually shows (live console capture, 2026-12-16):
+    // line 1 is firmware-rendered from the control frame — the distance
+    // to the turn next to the pictogram glyph — and only ONE line of free
+    // text remains, the 12-character line 2 fed by `0x5B 0x4F`. The second
+    // channel `0x5B 0x50` was never observed rendering on the Ntorq 125
+    // Race; it is still sent for clusters that do render it. So the
+    // primary text must carry a complete instruction on its own: the
+    // official-style countdown phrase ("IN 200M LFT" … "LFT NOW"), rebuilt
+    // from the live distance each tick.
     //
-    // Alternating was the only option while the cluster had one
-    // line: street, then ETA, every 3 s, so the rider never saw
-    // both at once and had to wait for the one they wanted.
-    // `0x5B 0x50` is a distinct data id rather than a second use
-    // of `0x4F`, and the control frame's byte 10 tells the cluster
-    // how many lines are populated — so with both set they can be
-    // shown together.
-    //
-    // The rider confirmed asymmetric physical rows. The second
-    // data ID and control row count remain inherited from the
-    // protocol transcription; their display behavior still
-    // needs a live console capture.
-    val metrics = fullMetrics
-    val twoRows = driver.buildNavTextSecondary(nav.copy(streetName = maneuver)) != null &&
-        maneuver.isNotBlank() && metrics.isNotBlank()
+    // Place names share that one line only while the turn is far away:
+    // past [STREET_SLOT_MIN_M] the primary alternates phrase / street
+    // window, so a long name scrolls into view across successive slots
+    // instead of being clipped behind an arrow and an ETA suffix. Near
+    // the turn the phrase always wins — it is the half the rider acts on.
+    val phrase = step.countdownLine(firstRowChars)
+    val street = step.streetLine(secondRowChars, streetTick)
+    val twoRows = driver.buildNavTextSecondary(nav.copy(streetName = phrase)) != null &&
+        phrase.isNotBlank() && street.isNotBlank()
 
     val control = nav.copy(rows = if (twoRows) 2 else 1)
 
@@ -191,22 +184,17 @@ private fun planSend(
     val primaryText: ByteArray?
     val secondaryText: ByteArray?
     if (twoRows) {
-        // The maneuver goes on the primary channel, 0x4F.
-        //
-        // This was backwards: metrics went on 0x4F and the
-        // maneuver on 0x50, so a cluster rendering the primary
-        // nav text channel showed ETA forever and the turn
-        // instruction never appeared — exactly "only ETA, no
-        // turn-by-turn". 0x4F (`DATA_ID_NAVIGATIONDATA1`) is the
-        // only nav text ID the current official sender defines;
-        // 0x50 is secondary. The cluster takes the distance for
-        // line 1 from the control frame itself, so the text line
-        // must be the instruction, matching the manual's
-        // "AFTER 900m / TAKE RIGHT" layout.
-        primaryText = driver.buildNavText(nav.copy(streetName = maneuver))
-        secondaryText = driver.buildNavTextSecondary(nav.copy(streetName = metrics))
+        // Two ticks of phrase, two of street, while far from the turn.
+        // maneuverTick advances once per sent primary frame; a reset
+        // (new instruction) restarts on the phrase, which is what a new
+        // turn should lead with.
+        val streetSlot = step.distanceMeters > STREET_SLOT_MIN_M &&
+            (maneuverTick / 2) % 2 == 1
+        val primaryLine = if (streetSlot) street else phrase
+        primaryText = driver.buildNavText(nav.copy(streetName = primaryLine))
+        secondaryText = driver.buildNavTextSecondary(nav.copy(streetName = street))
     } else {
-        val line = if (showingMetrics) metrics else maneuver
+        val line = if (showingMetrics) street else phrase
         primaryText = driver.buildNavText(nav.copy(streetName = line))
         secondaryText = null
     }
@@ -237,7 +225,9 @@ internal fun keepaliveFrame(driver: ProtocolDriver, dash: DashState, findMy: Boo
 private fun NavInstruction.toNavStep() = NavStep(
     distanceToTurnMeters = distanceMeters.coerceIn(0, 0xFFFF),
     etaMinutes = etaMinutes,
-    remainingDistanceMeters = 0,
+    // 0 reuses the distance-to-turn in the builder; a provider that knows
+    // the trip total (in-app engine) sends it, like the official app.
+    remainingDistanceMeters = remainingMeters.coerceAtLeast(0),
     // Tier 2 of the pictogram resolver: when the provider gives no usable
     // icon and the words do not resolve, send straight-ahead. Named, not a
     // bare 7, so the value stays checkable against the table above.

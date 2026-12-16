@@ -191,6 +191,8 @@ data class HudState(
     val instructionTitle: String? = null,
     val street: String? = null,
     val distanceMeters: Int = -1,
+    /** Total route distance remaining, metres; 0 when the provider does not say. */
+    val remainingMeters: Int = 0,
     val etaMinutes: Int = 0,
     val pictogramId: Int? = null,
     val provider: String? = null,

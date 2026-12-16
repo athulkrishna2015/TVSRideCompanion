@@ -101,16 +101,16 @@ class NavigationBridgeLoopTest {
     )
 
     @Test
-    fun `two rows - control then maneuver then street every tick on the control cadence`() {
+    fun `two rows - control then phrase then street every tick on the control cadence`() {
         val r = record(NtorqDriver(), short, 6, controlIntervalMs = 1, textSwapIntervalMs = hour)
         assertEquals(
             listOf(
                 "5A4E00FA00050000FA00020100000000000000FF ok",
-                "5B4F3C2D204C46540000000000000000000000FF ok",   // "<- LFT"
-                "5B504D472052442045544120356D0000000000FF ok",   // "MG RD ETA 5m"
+                "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
+                "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
                 "5A4E00FA00050000FA00020100000000000000FF ok",
-                "5B4F3C2D204C46540000000000000000000000FF ok",   // "<- LFT"
-                "5B50472052442045544120356D000000000000FF ok",   // "G RD ETA 5m"
+                "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
+                "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
             r.attempts,
         )
@@ -118,18 +118,18 @@ class NavigationBridgeLoopTest {
     }
 
     @Test
-    fun `two rows - each line rolls one cell per tick independently`() {
+    fun `two rows - far from the turn the primary alternates phrase and street slots`() {
         val r = record(NtorqDriver(), long, 9, controlIntervalMs = 1, textSwapIntervalMs = hour)
         assertEquals(
             listOf(
                 "5A4E04B0000C0004B042020100000000000000FF ok",
-                "5B4F4F20524E4420524E440000000000000000FF ok",   // "O RND RND"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5B504F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
                 "5A4E04B0000C0004B042020100000000000000FF ok",
-                "5B4F524E4420524E442D000000000000000000FF ok",   // "RND RND-"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5B50757465722052696E672052440000000000FF ok",   // "uter Ring RD"
                 "5A4E04B0000C0004B042020100000000000000FF ok",
-                "5B4F524E4420524E442D320000000000000000FF ok",   // "RND RND-2"
+                "5B4F7465722052696E67205244000000000000FF ok",   // "ter Ring RD"
                 "5B507465722052696E67205244000000000000FF ok",   // "ter Ring RD"
             ),
             r.attempts,
@@ -138,18 +138,18 @@ class NavigationBridgeLoopTest {
     }
 
     @Test
-    fun `one row - maneuver and street line swap on the text cadence`() {
+    fun `one row - phrase and street line swap on the text cadence`() {
         val r = record(OneRowDriver(), short, 6, controlIntervalMs = hour, textSwapIntervalMs = 1)
         // The control frame says rows = 1 and goes out once per text swap, not
         // once per control interval: the known one-row cadence, pinned as it is.
         assertEquals(
             listOf(
                 "5A4E00FA00050000FA00010100000000000000FF ok",
-                "5B4F3C2D204C46540000000000000000000000FF ok",   // "<- LFT"
+                "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
                 "5A4E00FA00050000FA00010100000000000000FF ok",
-                "5B4F4D472052442045544120356D0000000000FF ok",   // "MG RD ETA 5m"
+                "5B4F4D47205244000000000000000000000000FF ok",   // "MG RD"
                 "5A4E00FA00050000FA00010100000000000000FF ok",
-                "5B4F3C2D204C46540000000000000000000000FF ok",   // "<- LFT"
+                "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
             ),
             r.attempts,
         )
@@ -162,11 +162,11 @@ class NavigationBridgeLoopTest {
         assertEquals(
             listOf(
                 "5A4E04B0000C0004B042010100000000000000FF ok",
-                "5B4F4F20524E4420524E440000000000000000FF ok",   // "O RND RND"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5A4E04B0000C0004B042010100000000000000FF ok",
                 "5B4F4F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
                 "5A4E04B0000C0004B042010100000000000000FF ok",
-                "5B4F524E4420524E442D000000000000000000FF ok",   // "RND RND-"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5A4E04B0000C0004B042010100000000000000FF ok",
                 "5B4F757465722052696E672052440000000000FF ok",   // "uter Ring RD"
             ),
@@ -189,13 +189,13 @@ class NavigationBridgeLoopTest {
             listOf(
                 "5A4E04B0000C0004B042020100000000000000FF FAILED",
                 "5A4E04B0000C0004B042020100000000000000FF ok",
-                "5B4F4F20524E4420524E440000000000000000FF ok",   // "O RND RND"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5B504F757465722052696E6720520000000000FF FAILED",   // "Outer Ring R"
                 "5A4E04B0000C0004B042020100000000000000FF ok",
-                "5B4F524E4420524E442D000000000000000000FF FAILED",   // "RND RND-"
+                "5B4F494E20312E324B20524E44320000000000FF FAILED",   // "IN 1.2K RND2"
                 "5B504F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
                 "5A4E04B0000C0004B042020100000000000000FF ok",
-                "5B4F524E4420524E442D000000000000000000FF ok",   // "RND RND-"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5B50757465722052696E672052440000000000FF ok",   // "uter Ring RD"
             ),
             r.attempts,
@@ -218,9 +218,9 @@ class NavigationBridgeLoopTest {
         assertEquals(
             listOf(
                 "5A4E04B0000C0004B042010100000000000000FF ok",
-                "5B4F4F20524E4420524E440000000000000000FF FAILED",   // "O RND RND"
+                "5B4F494E20312E324B20524E44320000000000FF FAILED",   // "IN 1.2K RND2"
                 "5A4E04B0000C0004B042010100000000000000FF ok",
-                "5B4F4F20524E4420524E440000000000000000FF ok",   // "O RND RND"
+                "5B4F494E20312E324B20524E44320000000000FF ok",   // "IN 1.2K RND2"
                 "5A4E04B0000C0004B042010100000000000000FF FAILED",
                 "5A4E04B0000C0004B042010100000000000000FF FAILED",
                 "5B4F4F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
@@ -243,8 +243,8 @@ class NavigationBridgeLoopTest {
         assertEquals(
             listOf(
                 "5A4E00FA00050000FA07020100000000000000FF ok",
-                "5B4F474F000000000000000000000000000000FF ok",   // "GO"
-                "5B504D472052442045544120356D0000000000FF ok",   // "MG RD ETA 5m"
+                "5B4F494E203235304D20474F00000000000000FF ok",   // "IN 250M GO"
+                "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
             r.attempts,
         )
@@ -265,7 +265,7 @@ class NavigationBridgeLoopTest {
         assertEquals(
             listOf(
                 "5A4E0000000000000000010100000000000000FF ok",
-                "5B4F3C2D204C46540000000000000000000000FF ok",   // "<- LFT"
+                "5B4F4C4654204E4F5700000000000000000000FF ok",   // "LFT NOW"
                 "5A4E0000000000000000010100000000000000FF ok",
                 "5B4F0000000000000000000000000000000000FF ok",   // ""
             ),
@@ -286,8 +286,8 @@ class NavigationBridgeLoopTest {
         assertEquals(
             listOf(
                 "5A4EFFFF005F00FFFF00020100000000000000FF ok",
-                "5B4F3C2D204C46540000000000000000000000FF ok",   // "<- LFT"
-                "5B504D47205244204554412039350000000000FF ok",   // "MG RD ETA 95"
+                "5B4F494E2037304B204C465400000000000000FF ok",   // "IN 70K LFT"
+                "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
             r.attempts,
         )

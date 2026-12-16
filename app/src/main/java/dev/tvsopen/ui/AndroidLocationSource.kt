@@ -34,7 +34,14 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
             }
         }
         // Called on the main thread, so fixes arrive on the main looper.
-        lm?.requestLocationUpdates(LocationManager.GPS_PROVIDER, FIX_INTERVAL_MS, 1f, l)
+        // Both providers feed the same listener: whichever the OEM lets
+        // through in the background (screen off, pocket) keeps the engine
+        // fed; removeUpdates(l) in stop() unregisters both at once.
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            runCatching {
+                lm?.requestLocationUpdates(provider, FIX_INTERVAL_MS, 1f, l)
+            }
+        }
         listener = l
     }
 

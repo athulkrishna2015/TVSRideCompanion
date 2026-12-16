@@ -201,12 +201,14 @@ TVS's own UI truncates at **12** on the longer row. The rider has confirmed the
 display is asymmetric: **line 1 has 10 characters, line 2 has 12**. The
 all-segments-on photograph's segment grid corroborates the unequal line widths.
 
-`RowChars.NTORQ_LINE_1 = 10` and `RowChars.NTORQ_LINE_2 = 12` in
-`MapsNotificationListener.kt` implement this asymmetry, with the manual page
-cited. `RowChars.NTORQ = 12` is retained for the legacy single-row path. The
-17-byte payload is still sent — the extra bytes are zero-padded and the
-terminator stays at index 19 — because that is the frame shape the cluster
-expects; only the *usable characters* differ per line.
+`RowChars.NTORQ_LINE_1 = 10` and `RowChars.NTORQ_LINE_2 = 12` model this
+asymmetry, with the manual page cited — but live capture (2026-12-16)
+settled which line is the app's: line 1 is firmware-rendered distance and
+pictogram, so only line 2's 12 characters are app text, and both text
+channels are built for 12. `RowChars.NTORQ = 12` is retained for the legacy
+single-row path. The 17-byte payload is still sent — the extra bytes are
+zero-padded and the terminator stays at index 19 — because that is the
+frame shape the cluster expects; only the *usable characters* differ.
 
 Two consequences worth having:
 
@@ -221,10 +223,15 @@ Two consequences worth having:
   `^`) are kept on the same ASCII-printable reasoning but are still
   unverified on hardware.
 
-**Note:** How the cluster places a 17-character packet across the two unequal
-lines (wraps, scrolls, truncates, or uses only one line) still needs a live
-hardware capture. The simulator wraps into 10 then 12 as a development model;
-that is not a claim about firmware behavior.
+**Update (live capture, 2026-12-16):** Settled for the Ntorq 125 Race.
+Line 1 is firmware-rendered — the distance-to-turn integer and pictogram
+come from the `0x4E` control frame, and app text sent for that line never
+appears. Line 2 is the one free-text line, fed by `0x5B 0x4F` at 12
+characters. The second channel `0x5B 0x50` was never observed rendering
+across six sampled minutes of riding footage, so the primary text must be
+a complete instruction on its own. (The simulator still wraps a 17-char
+packet into 10 then 12 as a development model; that is not firmware
+behavior.)
 
 ## Packet layouts (proven)
 
@@ -285,31 +292,42 @@ compressed before it is framed (`NavShortCodes`, pinned by
 - `In 200 meters, turn slight right onto Main Street, then turn left.`
   becomes `200 m, SRG to Main St, > LFT`.
 
-The maneuver line gains an ASCII arrow prefix from the pictogram
-(`<-` left, `->` right, `^` straight, `U` U-turn, `O` roundabout) for
-glanceability; the phone strip shows the unicode equivalent
-(`← → ↑ ↩ ↻`). Wire-safe by construction: every arrow character survives
-`PacketBuilder.sanitize()`, pinned by `SanitizeTest`.
+The phone strip's combined line gains an ASCII arrow prefix from the
+pictogram (`<-` left, `->` right, `^` straight, `U` U-turn, `O` roundabout)
+for glanceability; the cluster phrase carries the direction word instead
+(`LFT`, `RGT`, `UTN`, `RND2`) because the control frame's pictogram byte
+already drives the cluster's arrow glyph, and the ASCII arrow used to eat
+the columns the place name needed. Wire-safe by construction: every arrow
+character survives `PacketBuilder.sanitize()`, pinned by `SanitizeTest`.
 
 Whatever still overflows its row rolls instead of clipping: `RollingText`
 shows one window per send over `text + " - "`, advancing each control-frame
 tick and restarting at the head for a new instruction. A short line is
 returned untouched.
 
-### Two rows at once, alternating fallback
+### One free-text line, phrase-led
 
-The bridge sends the maneuver on the primary channel (`0x5B 0x4F`) and the
-ETA/distance on the secondary (`0x5B 0x50`), with the control frame
-advertising `rows = 2` — whenever the driver offers a secondary builder and
-both lines have content. Otherwise it falls back to alternating a single row
-every few seconds, which is the only path known to reach a display. The
-reference Jupiter app alternated on a 5-second boundary
-(`(System.currentTimeMillis() / 5000) % 2`; street on one phase,
-`time` + padding + `distance` on the other); that cadence survives only in the
-fallback. The live layout puts the maneuver on the **10-character line 1** and
-the place name / ETA rolling on the **12-character line 2**, with two
-independent rolling windows so a Maps repost with a smaller distance does not
-reset the street scroll back to its head.
+The bridge sends the countdown phrase on the primary channel (`0x5B 0x4F`)
+and the place name alone on the secondary (`0x5B 0x50`), with the control
+frame advertising `rows = 2` whenever the driver offers a secondary builder
+and both have content. With no secondary builder it falls back to
+alternating the single row every few seconds. The reference Jupiter app
+alternated on a 5-second boundary (`(System.currentTimeMillis() / 5000) % 2`;
+street on one phase, `time` + padding + `distance` on the other); that
+cadence survives only in the fallback.
+
+On the Ntorq 125 Race the firmware renders line 1 itself (distance +
+pictogram glyph from the control frame), leaving line 2 — 12 characters on
+`0x4F` — as the only app text. That line therefore carries a complete,
+official-style instruction on its own: the countdown phrase from
+`NavInstruction.countdownLine` (`IN 200M LFT` → `IN 50M LFT` → `LFT NOW`;
+`STAY 8K` on a long leg), rebuilt from the live distance each tick so the
+tail is never clipped and the cluster page stays fresh. While the turn is
+more than 300 m away the phrase shares the line with the rolling street
+name (two ticks each); near the turn the phrase always wins. The street
+line is the place name only — ETA/distance suffixes used to push long
+names off their own row. Two independent rolling windows remain, so a
+Maps repost with a smaller distance does not reset the street scroll.
 
 ### Language, providers and alerts (v0.3.0)
 
