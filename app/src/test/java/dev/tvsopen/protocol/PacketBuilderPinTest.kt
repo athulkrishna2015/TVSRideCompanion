@@ -372,8 +372,12 @@ class PacketBuilderPinTest {
 
     @Test
     fun `both drivers build the same control frame as the builder`() {
+        // The Ntorq driver additionally sets byte 14 while a real distance
+        // is carried, matching the official app's captured frames
+        // (2026-12-16); the Jupiter builder leaves the padding zero.
         val expected = hex("5A 4E 02 26 00 0C 00 10 68 07 01 01 00*7 FF")
-        assertArrayEquals(expected, NtorqDriver().buildNavControl(nav()))
+        val ntorqExpected = hex("5A 4E 02 26 00 0C 00 10 68 07 01 01 00 00 01 00*4 FF")
+        assertArrayEquals(ntorqExpected, NtorqDriver().buildNavControl(nav()))
         assertArrayEquals(expected, JupiterDriver(VehicleModel.JUPITER_110).buildNavControl(nav()))
     }
 

@@ -349,7 +349,9 @@ class DriverPinTest {
     fun `nav text frames through both drivers`() {
         val nav = NavStep(550, 12, 4200, 7, "Hi")
         assertArrayEquals(hex("5B 4F 48 69 00*15 FF"), NtorqDriver().buildNavText(nav))
-        assertArrayEquals(hex("5B 50 48 69 00*15 FF"), NtorqDriver().buildNavTextSecondary(nav))
+        // No secondary line on the Ntorq: official capture (2026-12-16)
+        // shows rows=1 and only 0x4F text frames.
+        assertNull(NtorqDriver().buildNavTextSecondary(nav))
         assertArrayEquals(
             hex("5B 4F 48 69 00*15 FF"),
             JupiterDriver(VehicleModel.JUPITER_125).buildNavText(nav),
