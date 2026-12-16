@@ -291,7 +291,7 @@ class RowWidthTest {
         val head = step.streetLine()
         assertEquals(RowChars.NTORQ_LINE_2, head.length)
         assertTrue("the street line must show the street", head.contains("Example"))
-        assertTrue("no ETA suffix on the place line, got '$head'", !"ETA" in head)
+        assertTrue("no ETA suffix on the place line, got '$head'", "ETA" !in head)
         val moved = step.streetLine(tick = 5)
         assertTrue("the street line must scroll", moved != head)
     }
