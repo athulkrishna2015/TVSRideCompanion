@@ -34,6 +34,15 @@ class KeepaliveClockTest {
         Keepalive.build(state, calendar = cal)
 
     @Test
+    fun `driver ping carries the missed-call count through`() {
+        // Official layout: byte 10 count, cluster firmware renders
+        // "N MISSED CALLS" (manual p.40). The builder-level pin with
+        // missedCalls=2 lives in KeepaliveAndClusterFramesPinTest.
+        val b = NtorqDriver().buildPing(DashState(0, missedCalls = 3))
+        assertEquals(3, b!![10].toInt() and 0xFF)
+    }
+
+    @Test
     fun `header and terminator are right`() {
         val b = ping(at(2026, 10, 13, 13, 35, 19))
         assertEquals(0x5B, b[0].toInt() and 0xFF)

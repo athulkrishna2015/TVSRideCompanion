@@ -514,12 +514,20 @@ class RideService : android.app.Service() {
                         timeMillis = System.currentTimeMillis(),
                         batteryBars = batteryBars(),
                         signalBars = PhoneStatus.SIGNAL_BARS,
+                        missedCalls = Session.missedCallCount.value,
                     )
                 }
             }
         }
 
         override fun onDisconnected() {
+            // Trip end: the missed-call count the cluster displays resets
+            // once a trip completes (manual p.40).
+            Session.resetMissedCalls()
+            // Navigation must resume by itself on the next connect: the
+            // bridge restarts in onConnected and the listener replays the
+            // live notification. Nothing here clears Session HUD, so the
+            // last step is still there to re-send.
             releaseWakeLock()
             // Stop the bridge loops with the link: they run on
             // the service scope, not linkJob, so without this

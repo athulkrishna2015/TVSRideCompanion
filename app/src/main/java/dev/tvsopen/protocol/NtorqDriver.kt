@@ -489,7 +489,8 @@ class NtorqDriver(
      *
      * [Keepalive] carries the layout transcribed from the official sender.
      */
-    override fun buildPing(state: DashState): ByteArray? = Keepalive.build(state)
+    override fun buildPing(state: DashState): ByteArray? =
+        Keepalive.build(state, missedCalls = state.missedCalls)
 
     /** `0x5A 0x4E` — proven layout, see [PacketBuilder.navigationControl]. */
     override fun buildNavControl(nav: NavStep): ByteArray? =

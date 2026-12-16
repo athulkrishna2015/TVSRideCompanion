@@ -307,6 +307,69 @@ class MapNavViewModelTest {
     }
 
     @Test
+    fun `cluster speed drives dead reckoning when gps speed is absent`() {
+        // GPS speed missing (null fixes): cluster telemetry speed keeps
+        // the countdown moving while fixes are stale.
+        val hudWithSpeed = object : HudSink {
+            var state = HudState()
+            override val provider: String? get() = state.provider
+            override fun update(change: (HudState) -> HudState) {
+                state = change(state)
+            }
+            override val clusterSpeedMps: Float? get() = 10f
+        }
+        val vm2 = MapNavViewModel(
+            repo = NavRepository(http, "test-agent/1", io),
+            location = location,
+            recentsStore = recents,
+            hud = hudWithSpeed,
+            newAnnouncer = { FakeAnnouncer() },
+            context = Dispatchers.Unconfined,
+            clock = { now },
+            tickDelay = { awaitCancellation() },
+        )
+        vm2.onScreenShown()
+        location.emit(start) // no speed on the fix
+        vm2.pickResult(dest)
+        http.routeAnswers.addLast { okRoute }
+        vm2.startNavigation()
+        io.runAll()
+        assertEquals(1113, hudWithSpeed.state.distanceMeters)
+        now += 20_000
+        vm2.onTick()
+        assertEquals(913, hudWithSpeed.state.distanceMeters)
+        vm2.close()
+    }
+
+    @Test
+    fun `search results for a superseded query are dropped`() {
+        val guard = StaleSearchGuard()
+        guard.setCurrent("Perambra")
+        assertTrue(guard.accepts("Perambra"))
+        assertFalse(guard.accepts("Peramb"))
+    }
+
+    @Test
+    fun `parked off-route never accumulates reroute time`() {
+        val timer = OffRouteTimer(thresholdM = 60.0, holdMs = 10_000)
+        assertFalse(timer.shouldReroute(200.0, 0, moving = true))
+        assertFalse(timer.shouldReroute(200.0, 5_000, moving = false))
+        assertFalse(timer.shouldReroute(200.0, 20_000, moving = false))
+        // Moving again restarts the hold from now, not from before the stop.
+        assertFalse(timer.shouldReroute(200.0, 20_001, moving = true))
+        assertTrue(timer.shouldReroute(200.0, 30_002, moving = true))
+    }
+
+    @Test
+    fun `hiding the screen keeps navigation publishing`() {
+        navigating()
+        vm.onScreenHidden()
+        now += 1_000
+        vm.onTick()
+        assertTrue(hud.state.active)
+    }
+
+    @Test
     fun `stale fixes dead-reckon along the route instead of freezing the countdown`() {
         // Field evidence 2026-12-16: GPS delivery stopped screen-off (OEM
         // background freeze) and the HUD sat at one instruction for a whole

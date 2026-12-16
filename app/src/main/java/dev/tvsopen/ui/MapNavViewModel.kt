@@ -144,7 +144,19 @@ internal interface LocationSource {
 internal interface HudSink {
     val provider: String?
     fun update(change: (HudState) -> HudState)
+
+    /**
+     * Cluster-reported road speed in m/s, refreshed from telemetry.
+     * Used as the dead-reckoning speed when GPS fixes stop arriving
+     * (screen-off starvation) but the scooter is demonstrably moving.
+     * Production: [Session] telemetry. Null when no link/no reading.
+     */
+    val clusterSpeedMps: Float?
+        get() = null
 }
+
+/** Below this clue the fix counts as fresh; above it the fix is stale. */
+internal const val FRESH_FIX_MS = 5_000L
 
 /** Spoken guidance. Production: [VoiceGuide]. */
 internal interface Announcer {
@@ -175,8 +187,16 @@ internal class OffRouteTimer(
         sinceMs = null
     }
 
-    /** Feed one engine tick; true when a reroute should start now (and the timer re-arms). */
-    fun shouldReroute(offRouteM: Double, nowMs: Long): Boolean {
+    /**
+     * Feed one engine tick; true when a reroute should start now (and the
+     * timer re-arms). [moving] distinguishes a parked rider (speed ~0):
+     * off-route time spent stationary must not trigger a reroute loop.
+     */
+    fun shouldReroute(offRouteM: Double, nowMs: Long, moving: Boolean = true): Boolean {
+        if (!moving) {
+            sinceMs = null
+            return false
+        }
         val since = sinceMs
         val due = offRouteM > thresholdM && since != null && nowMs - since > holdMs
         sinceMs = when {
@@ -220,6 +240,13 @@ internal class MapNavViewModel(
 
     /** True between [onScreenShown] and [close]: GPS and TTS are live. */
     private var active = false
+
+    /**
+     * Screen hidden but navigation intentionally continues (reconnect
+     * resume / screen-off guidance): the ticker keeps publishing HUD;
+     * only the camera/GPS-listener cosmetics differ from [active].
+     */
+    private var screenHidden = false
     private var voice: Announcer? = null
 
     private val offRoute = OffRouteTimer()
@@ -235,10 +262,12 @@ internal class MapNavViewModel(
     private var lastFixAtMs: Long? = null
     private var lastSpeedMps: Float = 0f
 
+    private val searchGuard = StaleSearchGuard()
     private var searchJob: Job? = null
     private var startJob: Job? = null
     private var rerouteJob: Job? = null
     private var tickJob: Job? = null
+    private var liveSearchJob: Job? = null
 
     /**
      * Map camera across a MapView recreation (configuration change). Not
@@ -282,14 +311,26 @@ internal class MapNavViewModel(
     }
 
     /**
-     * The rider left the screen (back, Close, or the activity finishing):
-     * stop navigation, TTS and GPS, and forget the visit. Idempotent.
+     * The screen went away (back, tab switch) but the ride continues:
+     * navigation keeps publishing HUD and the ticker keeps running, so
+     * a scooter reconnect resumes the live step instead of a frozen one.
+     * GPS/TTS stay live because guidance must work screen-off.
+     */
+    fun onScreenHidden() {
+        screenHidden = true
+    }
+
+    /**
+     * Full teardown: stop navigation, TTS and GPS, forget the visit.
+     * Called on ViewModel clearing; [close] remains for compatibility.
      */
     fun close() {
-        if (!active) return
+        if (!active && !navigatingNow()) return
         active = false
+        screenHidden = false
         stopNav()
         searchJob?.cancel()
+        liveSearchJob?.cancel()
         voice?.shutdown()
         voice = null
         location.stop()
@@ -297,6 +338,8 @@ internal class MapNavViewModel(
         centeredInitially = false
         _state.value = MapNavUiState()
     }
+
+    private fun navigatingNow(): Boolean = _state.value.navigating
 
     override fun onCleared() {
         close()
@@ -375,14 +418,29 @@ internal class MapNavViewModel(
      * real fix re-projects and corrects any drift. Off-route distance
      * always comes from the real position, so rerouting stays honest.
      */
+    /**
+     * Milliseconds since the last fresh GPS fix (> [FRESH_FIX_MS] old),
+     * or 0 while fixes are arriving. The screen surfaces this so the
+     * rider can tell live guidance from dead-reckoned guidance.
+     */
+    internal fun staleFixAge(): Long {
+        val fixAt = lastFixAtMs ?: return 0L
+        val age = (clock() - fixAt).coerceAtLeast(0)
+        return if (age > FRESH_FIX_MS) age else 0L
+    }
+
     private fun progressForTick(r: RouteData, at: LatLon): NavProgress {
         val fixAt = lastFixAtMs
         val staleMs = if (fixAt == null) 0L else (clock() - fixAt).coerceAtLeast(0)
         val hint = lastAlongM
         val starved = fixAt != null && staleMs > STALE_FIX_MS
-        val moving = lastSpeedMps > MIN_EXTRAPOLATE_MPS && hint != null
+        // Speed clue preference: the cluster's own speedometer is live
+        // whenever the scooter moves (BLE), even when GPS delivery is
+        // frozen screen-off; the last GPS speed is the fallback.
+        val speedMps = hud.clusterSpeedMps ?: lastSpeedMps
+        val moving = speedMps > MIN_MOVING_MPS && hint != null
         return if (starved && moving) {
-            val extrapolated = (hint + lastSpeedMps * (staleMs / MILLIS_PER_SECOND))
+            val extrapolated = (hint + speedMps * (staleMs / MILLIS_PER_SECOND))
                 .coerceIn(0.0, r.totalDistanceM)
             progressAt(r, extrapolated).copy(offRouteM = offRouteM(r, at))
         } else {
@@ -391,9 +449,13 @@ internal class MapNavViewModel(
     }
 
     private fun checkReroute(at: LatLon, dest: LatLon?, offRouteM: Double) {
+        // Parked or crawling in traffic (last fix speed ~0): off-route
+        // time does not accumulate, so the rider gets no reroute storm
+        // after a long stop off-route.
+        val moving = lastSpeedMps > MIN_MOVING_MPS
         when {
             dest == null -> offRoute.reset()
-            offRoute.shouldReroute(offRouteM, clock()) -> reroute(at, dest)
+            offRoute.shouldReroute(offRouteM, clock(), moving) -> reroute(at, dest)
         }
     }
 
@@ -443,6 +505,7 @@ internal class MapNavViewModel(
         startJob?.cancel()
         rerouteJob?.cancel()
         tickJob?.cancel()
+        liveSearchJob?.cancel()
         offRoute.reset()
         _state.update { it.copy(navigating = false, routes = emptyList(), routeIdx = 0, progress = null) }
         if (hud.provider == IN_APP_PROVIDER) {
@@ -456,14 +519,16 @@ internal class MapNavViewModel(
 
     fun toggleSearch() = _state.update { it.copy(searchOpen = !it.searchOpen) }
 
-    /** Shared by the Search button and the keyboard's search action. */
+    /** Shared by the Search button, the IME action, and live typing. */
     fun runSearch(query: String) {
         if (query.isBlank()) return
+        searchGuard.setCurrent(query)
         setStatus(NavStatus.Searching)
         searchJob?.cancel()
         searchJob = scope.launch {
             try {
                 val hits = repo.searchPlaces(query)
+                if (!searchGuard.accepts(query)) return@launch
                 _state.update {
                     if (hits.isEmpty()) {
                         it.copy(searchResults = emptyList(), status = NavStatus.PlaceNotFound)
@@ -564,6 +629,20 @@ internal class MapNavViewModel(
         setStatus(NavStatus.Stopped)
     }
 
+    /** Typing in the destination field: debounce, then search live. */
+    fun onQueryChanged(query: String) {
+        searchGuard.setCurrent(query)
+        liveSearchJob?.cancel()
+        if (query.isBlank()) {
+            _state.update { it.copy(searchResults = emptyList()) }
+            return
+        }
+        liveSearchJob = scope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            runSearch(query)
+        }
+    }
+
     companion object {
         /** One engine tick per second, matching the GPS fix interval. */
         const val TICK_INTERVAL_MS = 1_000L
@@ -571,10 +650,18 @@ internal class MapNavViewModel(
         /** Fixes older than this are treated as starved; see [progressForTick]. */
         const val STALE_FIX_MS = 5_000L
 
-        /** Below this speed dead-reckoning would invent motion that is not there. */
-        const val MIN_EXTRAPOLATE_MPS = 1f
+        /**
+         * Below this speed the rider counts as parked: dead-reckoning or
+         * rerouting on it would invent motion that is not there. 2 m/s
+         * (~7 km/h) matches the cluster's own 2 km/h lap thresholds
+         * scaled up for GPS noise at a standstill.
+         */
+        const val MIN_MOVING_MPS = 2f
 
         private const val MILLIS_PER_SECOND = 1000.0
+
+        /** Debounce for live search-as-you-type; one Nominatim hit per pause. */
+        const val SEARCH_DEBOUNCE_MS = 600L
 
         fun factory(app: Application): ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -589,6 +676,8 @@ internal class MapNavViewModel(
                     hud = object : HudSink {
                         override val provider get() = Session.hud.value.provider
                         override fun update(change: (HudState) -> HudState) = Session.onHud(change)
+                        override val clusterSpeedMps: Float? get() =
+                            Session.telemetry.value.speedKmh?.let { it / 3.6f }
                     },
                     newAnnouncer = {
                         val guide = VoiceGuide(app)

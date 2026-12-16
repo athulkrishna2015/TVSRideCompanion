@@ -62,6 +62,16 @@ class AlertPostingTest {
     }
 
     @Test
+    fun `missed call count increments and resets`() {
+        Session.resetMissedCalls()
+        Session.incrementMissedCalls()
+        Session.incrementMissedCalls()
+        assertEquals(2, Session.missedCallCount.value)
+        Session.resetMissedCalls()
+        assertEquals(0, Session.missedCallCount.value)
+    }
+
+    @Test
     fun `sameContent ignores only the key`() {
         // Telephony broadcast and dialer notification post the same caller
         // under different keys; the cluster frame must be sent once.

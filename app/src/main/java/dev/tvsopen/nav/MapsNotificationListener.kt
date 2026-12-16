@@ -160,7 +160,11 @@ class MapsNotificationListener : NotificationListenerService() {
                 }
                 postNav(pkg, parsed.copy(pictogram = parsed.pictogram ?: arrow), n.key)
             }
-            NotificationKind.CALL -> postCall(n.key, pkg, extras, title, text)
+            NotificationKind.CALL -> postCall(
+                n.key, pkg, extras, title, text,
+                missed = category == Notification.CATEGORY_MISSED_CALL ||
+                    title.contains("missed", ignoreCase = true),
+            )
             NotificationKind.MESSAGE -> postMessage(n.key, pkg, extras, title)
             NotificationKind.IGNORED -> Unit
         }
@@ -233,8 +237,24 @@ class MapsNotificationListener : NotificationListenerService() {
         _navigating.value = true
     }
 
-    private fun postCall(key: String, pkg: String, extras: Bundle, title: String, text: String) {
+    private fun postCall(
+        key: String,
+        pkg: String,
+        extras: Bundle,
+        title: String,
+        text: String,
+        missed: Boolean,
+    ) {
         if (replaying || !alertDedup.firstTime("call:$key")) return
+        if (missed) {
+            // Official behaviour: a missed call is counted into the
+            // keepalive (byte 10) and the cluster firmware renders
+            // "N MISSED CALLS" itself; no caller alert for a call that
+            // has already ended.
+            Session.incrementMissedCalls()
+            Log.i(TAG, "missed call counted")
+            return
+        }
         // Telecom puts a Uri here, not a String — getString() always returned
         // null and the number was taken from the notification text instead.
         // The untyped getter is deliberate: the typed ones need a class up front.
@@ -246,7 +266,6 @@ class MapsNotificationListener : NotificationListenerService() {
             ?: ""
         val type = if (RidePrefs.load(this).mirrorCallDetails) {
             when {
-                title.contains("missed", ignoreCase = true) -> "Missed "
                 title.contains("outgoing", ignoreCase = true) ||
                     extras.getInt("android.telecom.extra.CALL_TYPE", -1) == 2 -> "Out "
                 else -> ""
@@ -537,6 +556,16 @@ class MapsNotificationListener : NotificationListenerService() {
                     .getOrDefault(emptyArray())
                     .forEach { listener.onNotificationPosted(it) }
                 listener.replaying = false
+                // Warm start for screen-off-silent Maps: if the replay
+                // found no live step (Maps stopped reposting while the
+                // screen was off), nudge the watchdog so a still-live
+                // route re-checks promptly instead of waiting out the
+                // full stale window. The watchdog's liveness check
+                // decides; nothing is invented here.
+                if (!Session.hud.value.active) {
+                    listener.handler.removeCallbacks(listener.navWatchdog)
+                    listener.handler.postDelayed(listener.navWatchdog, 1_000L)
+                }
             }
         }
 
@@ -559,7 +588,16 @@ class MapsNotificationListener : NotificationListenerService() {
         // time. A short grace wiped a live route whenever the gap exceeded a
         // few seconds; only give up after a long silence.
         private const val CLEAR_GRACE_MS = 15_000L
-        private const val NAV_STALE_MS = 60_000L
+
+        /**
+         * Stale-step watchdog window. Screen-off Maps reposts are sparse
+         * (field log 2026-12-16 evening: minutes of silence with the
+         * screen off, then a burst), so 60 s blanked live guidance. The
+         * watchdog only clears when no step arrived for this long AND
+         * no live nav notification remains; 3 minutes rides out a
+         * screen-off repost gap without hanging a finished route.
+         */
+        private const val NAV_STALE_MS = 180_000L
 
         val DEFAULT_MAPS_PACKAGES = setOf(
             "com.google.android.apps.maps",       // Google Maps

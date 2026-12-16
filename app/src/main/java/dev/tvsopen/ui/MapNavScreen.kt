@@ -24,6 +24,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -150,14 +152,21 @@ fun MapNavScreen(onClose: () -> Unit) {
     }
 
     BackHandler { leave() }
-    // GPS and TTS start with the screen and stop when the rider leaves it.
-    // A configuration change recreates the activity and disposes this
-    // composition, but the ViewModel (and the ride) carries on.
+    // GPS and TTS start with the screen. Leaving the screen no longer
+    // stops navigation: the engine keeps publishing HUD while the ride
+    // continues (reconnect resume + screen-off guidance), and only the
+    // explicit Stop action (or ViewModel clearing) ends it.
     DisposableEffect(vm) {
         vm.onScreenShown()
         onDispose {
-            if (ctx.findActivity()?.isChangingConfigurations != true) vm.close()
+            if (ctx.findActivity()?.isChangingConfigurations != true) vm.onScreenHidden()
         }
+    }
+
+    // Live search-as-you-type: every keystroke (re)arms the ViewModel's
+    // debounced search; the stale-result guard drops out-of-order hits.
+    LaunchedEffect(query) {
+        if (state.searchOpen && !navigating) vm.onQueryChanged(query)
     }
 
     // A started navigation is a fresh follow session: forget any pan
@@ -444,11 +453,16 @@ fun MapNavScreen(onClose: () -> Unit) {
                         ) {
                             OutlinedTextField(
                                 value = query,
-                                onValueChange = { query = it },
+                                onValueChange = { query = it }, // triggers live search via LaunchedEffect
                                 label = { Text("Destination") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { vm.runSearch(query) }),
+                                trailingIcon = {
+                                    if (state.status is NavStatus.Searching) {
+                                        CircularProgressIndicator(Modifier.padding(8.dp))
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                             Button(onClick = { vm.runSearch(query) }) { Text("Search") }
@@ -497,35 +511,49 @@ fun MapNavScreen(onClose: () -> Unit) {
                 }
             }
 
-            // Maneuver banner: the one big element worth its space while
-            // riding — compact, one line each for distance and instruction.
+            // Maneuver banner: one glance while riding — big arrow glyph,
+            // big countdown, full instruction (never ellipsised away),
+            // and a freshness line so a frozen GPS is obvious at a peek.
             state.progress?.takeIf { navigating }?.let { p ->
+                val staleSec = vm.staleFixAge() / 1000
                 Surface(
                     tonalElevation = 4.dp,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier
+                            .height(IntrinsicSize.Min)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             NavShortCodes.uiArrow(p.pictogram),
-                            fontSize = 26.sp,
+                            fontSize = 40.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 fmtDistance(p.distanceMeters.toDouble()),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
                             )
                             Text(
                                 p.instruction,
                                 style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                if (staleSec > 0) "⚠ GPS ${staleSec}s old" else "GPS live",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (staleSec > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                     }

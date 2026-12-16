@@ -319,6 +319,22 @@ object Session {
     private var pendingAlert: ClusterAlert? = null
     private val alertLock = Any()
 
+    /**
+     * Missed calls counted this trip, mirrored into keepalive byte 10
+     * where the cluster firmware renders "N MISSED CALLS" (manual p.40).
+     * Reset when the link drops (trip end); process start is zero.
+     */
+    private val _missedCallCount = MutableStateFlow(0)
+    val missedCallCount: StateFlow<Int> = _missedCallCount.asStateFlow()
+
+    fun incrementMissedCalls() {
+        _missedCallCount.update { it + 1 }
+    }
+
+    fun resetMissedCalls() {
+        _missedCallCount.value = 0
+    }
+
     private val thermal = ThermalSession()
     private val _thermalAlert = MutableStateFlow<String?>(null)
     /** Warm-up / overheat labels computed from telemetry, never sent to the cluster. */

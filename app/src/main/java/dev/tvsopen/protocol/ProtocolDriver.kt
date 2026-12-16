@@ -173,6 +173,8 @@ data class DashState(
     /** Official ping bytes [4]/[5]; unused by the enriched layout. */
     val incomingCall: Boolean = false,
     val callMuted: Boolean = false,
+    /** Missed-call count at keepalive byte 10; the cluster firmware renders it. */
+    val missedCalls: Int = 0,
 )
 
 /** One navigation instruction, provider-agnostic. */

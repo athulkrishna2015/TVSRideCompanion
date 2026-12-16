@@ -213,6 +213,7 @@ class JupiterDriver(
     override fun buildPing(state: DashState): ByteArray? {
         val ping = Keepalive.build(
             state = state,
+            missedCalls = state.missedCalls,
             overspeedLimitKph = 120,
             // Unknown temperature must not claim the DashState default of
             // 25 °C on the wire: the Jupiter sender writes 40 (0 °C) then.
