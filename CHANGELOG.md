@@ -25,6 +25,19 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.7 — 2026-12-16 (versionCode 58)
+
+Aligns the navigation wire format with the official app's captured
+frames, ending the page-flip fight on the Ntorq text line.
+
+- Fixed: **nav:** the Ntorq now sends `rows = 1` with the single `0x4F`
+  text line, like the official app (249 primary frames, zero secondary
+  in capture), instead of `rows = 2` with a `0x50` line the Race
+  firmware does not render. Phrase and street name alternate on the one
+  line.
+- Fixed: **nav:** control frame byte 14 is set while a real distance is
+  sent, matching the official app byte for byte.
+
 ## v4.1.6 — 2026-12-16 (versionCode 57)
 
 Navigation on the cluster now reads like the official app — a live

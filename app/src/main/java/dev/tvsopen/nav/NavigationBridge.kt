@@ -37,9 +37,11 @@ data class HudState(
  * ## Cadence
  *
  * The cluster treats the navigation control frame as a *liveness* signal, not
- * a one-shot: the official app re-sends it roughly every 1.5 s while a route is
- * active. Stopping mid-route makes the HUD close. [controlIntervalMs] is
- * therefore not a tuning knob but part of the protocol.
+ * a one-shot: stopping mid-route makes the HUD close. The official app
+ * re-sends control+text at ~80 ms intervals while navigating (captured
+ * 2026-12-16, write-response-bound); ours runs at [controlIntervalMs],
+ * which the hardware has accepted since the first live rides and which
+ * keeps the stack out of the busy-drop regime the official flood invites.
  *
  * ## Text cycling
  *

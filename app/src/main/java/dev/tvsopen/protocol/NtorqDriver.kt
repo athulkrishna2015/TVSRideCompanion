@@ -498,6 +498,13 @@ class NtorqDriver(
             // on the Ntorq 150 TFT (captured 2026-12-14: `5A 4E 00 15 00 32 00
             // 46 50 00 01 FF ...`). The cluster ignored our `01`.
             if (model == VehicleModel.NTORQ_150_TFT && nav.active) it[NAV_ACTIVE_INDEX] = TFT_NAV_ACTIVE
+            // Official-app capture (2026-12-16, 343 control frames): byte 14
+            // is 1 exactly when a real distance is being sent and 0 on the
+            // blank control frame. The Jupiter reference builder leaves it
+            // zero; the Ntorq firmware path is the one observed setting it.
+            if (nav.active && nav.distanceToTurnMeters > 0) {
+                it[NAV_DISTANCE_PRESENT_INDEX] = 1
+            }
         }
 
     /**
@@ -545,20 +552,13 @@ class NtorqDriver(
         PacketBuilder.navigationText(nav.streetName)
 
     /**
-     * `0x5B 0x50` — the second navigation line.
-     *
-     * `NAVIGATION_TEXT_ALT` is a separate data id from `NAVIGATION_TEXT`, not a
-     * second use of `0x4F`. Both carry 17 sanitised bytes, zero-padded, `0xFF`
-     * terminated, no checksum.
-     *
-     * The cluster decides how many lines are in use from byte 10 of the `0x4E`
-     * control frame, so the bridge sends this alongside a control frame with
-     * `rows = 2`. Until that is seen rendering, the bridge still alternates, and
-     * this is only sent when a second line has content — see
-     * `NavigationBridge.startNavigation`.
+     * No second navigation line on the Ntorq: the official app sends
+     * `rows = 1` and only `0x5B 0x4F` (captured 2026-12-16: 249 primary
+     * text frames, zero `0x50`, one free-text line under the
+     * firmware-rendered distance). Returning null puts the bridge on its
+     * one-row path, alternating countdown phrase and street name on `0x4F`.
      */
-    override fun buildNavTextSecondary(nav: NavStep): ByteArray? =
-        PacketBuilder.navigationText(nav.streetName, OutboundId.NAVIGATION_TEXT_ALT)
+    override fun buildNavTextSecondary(nav: NavStep): ByteArray? = null
 
     /**
      * `0x5B 0x4C` (row 1) / `0x5B 0x63` (row 2) — caller ID and SMS text.
@@ -582,6 +582,9 @@ class NtorqDriver(
 }
 /** Byte of the `0x5A 0x4E` navigation control frame that flags navigation on. */
 private const val NAV_ACTIVE_INDEX = 11
+
+/** Byte 14 of the control frame: 1 exactly when a real distance is sent. */
+private const val NAV_DISTANCE_PRESENT_INDEX = 14
 
 /** The Ntorq 150 TFT's "navigation on" value in that byte. */
 private const val TFT_NAV_ACTIVE: Byte = -1

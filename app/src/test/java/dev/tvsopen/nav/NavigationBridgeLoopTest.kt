@@ -54,6 +54,15 @@ class NavigationBridgeLoopTest {
         override fun buildNavTextSecondary(nav: NavStep): ByteArray? = null
     }
 
+    /** A driver still offering the secondary line (production Ntorq no longer does). */
+    private class TwoRowDriver(private val d: ProtocolDriver = NtorqDriver()) : ProtocolDriver by d {
+        override fun buildNavTextSecondary(nav: NavStep): ByteArray? =
+            dev.tvsopen.protocol.PacketBuilder.navigationText(
+                nav.streetName,
+                dev.tvsopen.protocol.OutboundId.NAVIGATION_TEXT_ALT,
+            )
+    }
+
     private val hour = 3_600_000L
 
     private class Run(val attempts: List<String>, val hud: HudState, val afterStop: HudState)
@@ -102,13 +111,13 @@ class NavigationBridgeLoopTest {
 
     @Test
     fun `two rows - control then phrase then street every tick on the control cadence`() {
-        val r = record(NtorqDriver(), short, 6, controlIntervalMs = 1, textSwapIntervalMs = hour)
+        val r = record(TwoRowDriver(), short, 6, controlIntervalMs = 1, textSwapIntervalMs = hour)
         assertEquals(
             listOf(
-                "5A4E00FA00050000FA00020100000000000000FF ok",
+                "5A4E00FA00050000FA00020100000100000000FF ok",
                 "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
                 "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
-                "5A4E00FA00050000FA00020100000000000000FF ok",
+                "5A4E00FA00050000FA00020100000100000000FF ok",
                 "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
                 "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
@@ -119,16 +128,16 @@ class NavigationBridgeLoopTest {
 
     @Test
     fun `two rows - far from the turn the primary alternates phrase and street slots`() {
-        val r = record(NtorqDriver(), long, 9, controlIntervalMs = 1, textSwapIntervalMs = hour)
+        val r = record(TwoRowDriver(), long, 9, controlIntervalMs = 1, textSwapIntervalMs = hour)
         assertEquals(
             listOf(
-                "5A4E04B0000C0004B042020100000000000000FF ok",
+                "5A4E04B0000C0004B042020100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
                 "5B504F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
-                "5A4E04B0000C0004B042020100000000000000FF ok",
+                "5A4E04B0000C0004B042020100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
                 "5B50757465722052696E672052440000000000FF ok",   // "uter Ring RD"
-                "5A4E04B0000C0004B042020100000000000000FF ok",
+                "5A4E04B0000C0004B042020100000100000000FF ok",
                 "5B4F7465722052696E67205244000000000000FF ok",   // "ter Ring RD"
                 "5B507465722052696E67205244000000000000FF ok",   // "ter Ring RD"
             ),
@@ -144,11 +153,11 @@ class NavigationBridgeLoopTest {
         // once per control interval: the known one-row cadence, pinned as it is.
         assertEquals(
             listOf(
-                "5A4E00FA00050000FA00010100000000000000FF ok",
+                "5A4E00FA00050000FA00010100000100000000FF ok",
                 "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
-                "5A4E00FA00050000FA00010100000000000000FF ok",
+                "5A4E00FA00050000FA00010100000100000000FF ok",
                 "5B4F4D47205244000000000000000000000000FF ok",   // "MG RD"
-                "5A4E00FA00050000FA00010100000000000000FF ok",
+                "5A4E00FA00050000FA00010100000100000000FF ok",
                 "5B4F494E203235304D204C4654000000000000FF ok",   // "IN 250M LFT"
             ),
             r.attempts,
@@ -161,13 +170,13 @@ class NavigationBridgeLoopTest {
         val r = record(OneRowDriver(), long, 8, controlIntervalMs = hour, textSwapIntervalMs = 1)
         assertEquals(
             listOf(
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F4F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F757465722052696E672052440000000000FF ok",   // "uter Ring RD"
             ),
             r.attempts,
@@ -178,7 +187,7 @@ class NavigationBridgeLoopTest {
     @Test
     fun `two rows - control is retried once and a dropped text frame does not advance its window`() {
         val r = record(
-            NtorqDriver(),
+            TwoRowDriver(),
             long,
             10,
             controlIntervalMs = 1,
@@ -187,14 +196,14 @@ class NavigationBridgeLoopTest {
         )
         assertEquals(
             listOf(
-                "5A4E04B0000C0004B042020100000000000000FF FAILED",
-                "5A4E04B0000C0004B042020100000000000000FF ok",
+                "5A4E04B0000C0004B042020100000100000000FF FAILED",
+                "5A4E04B0000C0004B042020100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
                 "5B504F757465722052696E6720520000000000FF FAILED",   // "Outer Ring R"
-                "5A4E04B0000C0004B042020100000000000000FF ok",
+                "5A4E04B0000C0004B042020100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF FAILED",   // "1200M RND2"
                 "5B504F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
-                "5A4E04B0000C0004B042020100000000000000FF ok",
+                "5A4E04B0000C0004B042020100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
                 "5B50757465722052696E672052440000000000FF ok",   // "uter Ring RD"
             ),
@@ -217,14 +226,14 @@ class NavigationBridgeLoopTest {
         // frame still goes out after it.
         assertEquals(
             listOf(
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF FAILED",   // "1200M RND2"
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F313230304D20524E443200000000000000FF ok",   // "1200M RND2"
-                "5A4E04B0000C0004B042010100000000000000FF FAILED",
-                "5A4E04B0000C0004B042010100000000000000FF FAILED",
+                "5A4E04B0000C0004B042010100000100000000FF FAILED",
+                "5A4E04B0000C0004B042010100000100000000FF FAILED",
                 "5B4F4F757465722052696E6720520000000000FF ok",   // "Outer Ring R"
-                "5A4E04B0000C0004B042010100000000000000FF ok",
+                "5A4E04B0000C0004B042010100000100000000FF ok",
             ),
             r.attempts,
         )
@@ -236,19 +245,20 @@ class NavigationBridgeLoopTest {
         val r = record(
             NtorqDriver(),
             short.copy(pictogram = null, title = ""),
-            3,
-            controlIntervalMs = 1,
-            textSwapIntervalMs = hour,
+            4,
+            controlIntervalMs = hour,
+            textSwapIntervalMs = 1,
         )
         assertEquals(
             listOf(
-                "5A4E00FA00050000FA07020100000000000000FF ok",
+                "5A4E00FA00050000FA07010100000100000000FF ok",
                 "5B4F494E203235304D20474F00000000000000FF ok",   // "IN 250M GO"
-                "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
+                "5A4E00FA00050000FA07010100000100000000FF ok",
+                "5B4F4D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
             r.attempts,
         )
-        assertEquals(1, r.hud.framesSent)
+        assertEquals(2, r.hud.framesSent)
     }
 
     @Test
@@ -279,24 +289,25 @@ class NavigationBridgeLoopTest {
         val r = record(
             NtorqDriver(),
             short.copy(distanceMeters = 70000, etaMinutes = 95),
-            3,
-            controlIntervalMs = 1,
-            textSwapIntervalMs = hour,
+            4,
+            controlIntervalMs = hour,
+            textSwapIntervalMs = 1,
         )
         assertEquals(
             listOf(
-                "5A4EFFFF005F00FFFF00020100000000000000FF ok",
+                "5A4EFFFF005F00FFFF00010100000100000000FF ok",
                 "5B4F494E2037304B204C465400000000000000FF ok",   // "IN 70K LFT"
-                "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
+                "5A4EFFFF005F00FFFF00010100000100000000FF ok",
+                "5B4F4D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
             r.attempts,
         )
-        assertEquals(1, r.hud.framesSent)
+        assertEquals(2, r.hud.framesSent)
     }
 
     @Test
     fun `the hud reports the navigation data id while active and resets on stop`() {
-        val r = record(NtorqDriver(), short, 3, controlIntervalMs = 1, textSwapIntervalMs = hour)
+        val r = record(NtorqDriver(), short, 3, controlIntervalMs = hour, textSwapIntervalMs = 1)
         assertEquals(true, r.hud.active)
         assertEquals(0x4E, r.hud.navigationDataId)
         assertEquals(short, r.hud.instruction)

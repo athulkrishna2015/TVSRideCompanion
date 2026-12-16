@@ -307,27 +307,25 @@ returned untouched.
 
 ### One free-text line, phrase-led
 
-The bridge sends the countdown phrase on the primary channel (`0x5B 0x4F`)
-and the place name alone on the secondary (`0x5B 0x50`), with the control
-frame advertising `rows = 2` whenever the driver offers a secondary builder
-and both have content. With no secondary builder it falls back to
-alternating the single row every few seconds. The reference Jupiter app
-alternated on a 5-second boundary (`(System.currentTimeMillis() / 5000) % 2`;
-street on one phase, `time` + padding + `distance` on the other); that
-cadence survives only in the fallback.
-
 On the Ntorq 125 Race the firmware renders line 1 itself (distance +
 pictogram glyph from the control frame), leaving line 2 — 12 characters on
 `0x4F` — as the only app text. That line therefore carries a complete,
 official-style instruction on its own: the countdown phrase from
 `NavInstruction.countdownLine` (`IN 200M LFT` → `IN 50M LFT` → `LFT NOW`;
-`STAY 8K` on a long leg), rebuilt from the live distance each tick so the
-tail is never clipped and the cluster page stays fresh. While the turn is
-more than 300 m away the phrase shares the line with the rolling street
-name (two ticks each); near the turn the phrase always wins. The street
-line is the place name only — ETA/distance suffixes used to push long
-names off their own row. Two independent rolling windows remain, so a
-Maps repost with a smaller distance does not reset the street scroll.
+`STAY 8000M` on a long leg), rebuilt from the live distance each tick so the
+tail is never clipped and the cluster page stays fresh. The street name
+(place only, rolling) takes alternate text-swap ticks on the same line.
+
+Official capture (2026-12-16, TVS Connect 8.14.3 against the simulator)
+settled the wire details: `rows = 1` always, plain Mappls maneuver text
+(`Turn left`) on `0x4F`, zero `0x50` frames, byte 14 of the control frame
+set exactly while a real distance is sent, and control+text pairs at
+~80 ms intervals (write-response-bound, no deliberate delay). Ours stays
+at 1.5 s ticks — the cluster treats the control frame as liveness, and
+the flood only invites stack-busy drops. The `0x50` secondary path stays
+in the planner for drivers that offer it (unit-tested via a wrapper);
+no production driver does. A blank control frame precedes the first real
+one in the official stream; ours sends the real frame directly.
 
 ### Language, providers and alerts (v0.3.0)
 
