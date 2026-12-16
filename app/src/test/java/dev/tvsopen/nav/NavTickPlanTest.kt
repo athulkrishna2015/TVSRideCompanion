@@ -219,7 +219,7 @@ class NavTickPlanTest {
         // action still comes from the pictogram (66 = roundabout exit 2).
         val t = send(ntorqTick(long.copy(title = "Turn right"), carried))
         assertEquals(carried.copy(maneuverTick = 0, lastManeuverKey = "Turn right|66"), t.state)
-        assertEquals("5B4F494E20312E324B20524E44320000000000FF", hex(t.primaryText))   // "IN 1.2K RND2"
+        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(t.primaryText))   // "1200M RND2"
         assertEquals("5B50722052696E672052442053560000000000FF", hex(t.secondaryText))
     }
 
@@ -231,7 +231,7 @@ class NavTickPlanTest {
             t.state,
         )
         assertEquals("5A4E04B0000C0004B043020100000000000000FF", hex(t.control))
-        assertEquals("5B4F494E20312E324B20524E44330000000000FF", hex(t.primaryText))   // "IN 1.2K RND3"
+        assertEquals("5B4F313230304D20524E443300000000000000FF", hex(t.primaryText))   // "1200M RND3"
         assertEquals("5B50722052696E672052442053560000000000FF", hex(t.secondaryText))
     }
 
@@ -269,10 +269,10 @@ class NavTickPlanTest {
         // rolling street name, two ticks each — but only while far away.
         fun at(maneuverTick: Int, streetTick: Int) =
             send(ntorqTick(long, carried.copy(maneuverTick = maneuverTick, streetTick = streetTick)))
-        assertEquals("5B4F494E20312E324B20524E44320000000000FF", hex(at(0, 0).primaryText))
-        assertEquals("5B4F494E20312E324B20524E44320000000000FF", hex(at(1, 1).primaryText))
+        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(at(0, 0).primaryText))
+        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(at(1, 1).primaryText))
         assertEquals("5B4F7465722052696E67205244000000000000FF", hex(at(2, 2).primaryText)) // "ter Ring RD"
-        assertEquals("5B4F494E20312E324B20524E44320000000000FF", hex(at(4, 3).primaryText))
+        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(at(4, 3).primaryText))
     }
 
     @Test

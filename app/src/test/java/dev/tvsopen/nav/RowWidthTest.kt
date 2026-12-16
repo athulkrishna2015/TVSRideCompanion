@@ -162,7 +162,7 @@ class RowWidthTest {
         assertEquals("IN 100M LFT", step.copy(distanceMeters = 100).countdownLine())
         assertEquals("IN 50M LFT", step.copy(distanceMeters = 50).countdownLine())
         assertEquals("LFT NOW", step.copy(distanceMeters = 49).countdownLine())
-        assertEquals("IN 1.2K LFT", step.copy(distanceMeters = 1200).countdownLine())
+        assertEquals("IN 1200M LFT", step.copy(distanceMeters = 1200).countdownLine())
         assertEquals("STAY 8K", step.copy(pictogram = 7, distanceMeters = 8000).countdownLine())
         assertEquals("ARRIVED", step.copy(pictogram = 8, distanceMeters = 10).countdownLine())
         assertEquals("DEST 300M", step.copy(pictogram = 8, distanceMeters = 300).countdownLine())
@@ -255,7 +255,7 @@ class RowWidthTest {
             provider = "test",
         )
         val phrase = step.countdownLine(RowChars.NTORQ_LINE_2)
-        assertEquals("IN 2.3K RGT", phrase)
+        assertEquals("IN 2320M RGT", phrase)
         assertEquals("Example Rd", step.streetLine(RowChars.NTORQ_LINE_2))
     }
 
@@ -271,8 +271,8 @@ class RowWidthTest {
             pictogram = null,
             provider = "test",
         )
-        assertEquals("START", step.countdownLine())
-        assertEquals("START", step.copy(etaMinutes = 4).countdownLine())
+        assertEquals("GO", step.countdownLine())
+        assertEquals("GO", step.copy(etaMinutes = 4).countdownLine())
     }
 
     @Test
@@ -285,7 +285,7 @@ class RowWidthTest {
             pictogram = 0,
             provider = "test",
         )
-        assertEquals("IN 2.3K LFT", step.countdownLine())
+        assertEquals("IN 2320M LFT", step.countdownLine())
         // The place rolls on its own line rather than being clipped, and
         // carries no ETA/distance suffix competing for the row.
         val head = step.streetLine()

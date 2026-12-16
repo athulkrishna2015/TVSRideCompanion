@@ -4,7 +4,10 @@ import dev.tvsopen.protocol.VehicleModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Jupiter rows are 17 wide; the Ntorq rows are the asymmetric 10/12 pair. */
+/**
+ * Jupiter rows are 17 wide. On the Ntorq, line 1 is firmware-rendered
+ * distance, so both app text channels target the one 12-character line.
+ */
 class NavigationBridgeRowTest {
     @Test
     fun `jupiter models use full-width rows`() {
@@ -13,8 +16,8 @@ class NavigationBridgeRowTest {
     }
 
     @Test
-    fun `ntorq models keep asymmetric rows`() {
-        assertEquals(10 to 12, NavigationBridge.rowCharsFor(VehicleModel.NTORQ_125_RACE))
-        assertEquals(10 to 12, NavigationBridge.rowCharsFor(VehicleModel.NTORQ))
+    fun `ntorq models build both text channels for the 12-char free-text line`() {
+        assertEquals(12 to 12, NavigationBridge.rowCharsFor(VehicleModel.NTORQ_125_RACE))
+        assertEquals(12 to 12, NavigationBridge.rowCharsFor(VehicleModel.NTORQ))
     }
 }

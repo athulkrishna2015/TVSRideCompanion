@@ -1,7 +1,6 @@
 package dev.tvsopen.nav
 
 import dev.tvsopen.protocol.PictogramId
-import java.util.Locale
 
 /** Below this distance the phrase switches from "IN 200M LFT" to "LFT NOW". */
 private const val NOW_DISTANCE_M = 50
@@ -67,7 +66,9 @@ data class NavInstruction(
      * `IN 50M LFT`, `LFT NOW`; `STAY 8K` on a long leg; `ARRIVED` at the
      * end. Rebuilt from the live distance on every send, so it needs no
      * rolling window and the tail is never clipped: the longest form fits
-     * the 12-character line by construction (`IN 1.2K RND2`).
+     * the 12-character line by construction (`1200M RND2`). Distances are
+     * plain metres below 10 km — a decimal point would be folded to a
+     * space by the wire sanitiser (`1.2K` → `1 2K`).
      *
      * The cluster firmware already renders the distance-to-turn integer
      * above this line from the control frame (seen on the console,
@@ -88,7 +89,14 @@ data class NavInstruction(
             d < NOW_DISTANCE_M -> "$action NOW"
             else -> "IN ${countdownDistance(d)} $action"
         }
-        return if (text.length <= maxChars) text else text.take(maxChars)
+        // "IN 1200M RND2" is one cell too wide; the distance is the part
+        // that must survive, so the prefix gives way before truncating.
+        val fitted = if (text.length > maxChars && text.startsWith("IN ")) {
+            text.removePrefix("IN ")
+        } else {
+            text
+        }
+        return if (fitted.length <= maxChars) fitted else fitted.take(maxChars)
     }
 
     /** Short action word (`LFT`, `RGT`, `UTN`, `RND2`, `STAY`, `DEST`); pictogram first. */
@@ -133,19 +141,18 @@ data class NavInstruction(
         return when (token) {
             "CONTINUE", "STRAIGHT", "HEAD" -> "STAY"
             "ARRIVE", "ARRIVED", "ARRIVAL", "DESTINATION", "DEST" -> "DEST"
+            "START", "STARTING", "NAVIGATION" -> "GO"
             else -> if (token.any { it.isLetter() }) token.take(MAX_ACTION_TOKEN_CHARS) else "GO"
         }
     }
 
-    /** Countdown distance in TVS's rendering: `200M`, `1.2K`, `8K`, `65K`. */
-    private fun countdownDistance(d: Int): String = when {
-        d < METRES_PER_KM -> "${d}M"
-        d < TEN_KM_M -> {
-            val oneDecimal = String.format(Locale.US, "%.1f", d / METRES_PER_KM.toDouble())
-            oneDecimal.removeSuffix(".0") + "K"
-        }
-        else -> "${d / METRES_PER_KM}K"
-    }
+    /**
+     * Countdown distance: plain metres below 10 km (`200M`, `1200M`),
+     * whole kilometres above (`12K`). No decimal point — the wire
+     * sanitiser folds `.` to a space, which would read as `1 2K`.
+     */
+    private fun countdownDistance(d: Int): String =
+        if (d < TEN_KM_M) "${d}M" else "${d / METRES_PER_KM}K"
 
     /**
      * The place-name line: the street only, rolling when it overflows.
