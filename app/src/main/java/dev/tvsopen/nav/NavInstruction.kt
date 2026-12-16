@@ -6,6 +6,11 @@ import java.util.Locale
 /** Below this distance the phrase switches from "IN 200M LFT" to "LFT NOW". */
 private const val NOW_DISTANCE_M = 50
 
+private const val METRES_PER_KM = 1000
+
+/** At/above this, the countdown drops the decimal (`8K`, not `8.0K`-style `10.0K`). */
+private const val TEN_KM_M = 10 * METRES_PER_KM
+
 /**
  * One turn-by-turn instruction, normalised across map providers.
  */
@@ -102,6 +107,10 @@ data class NavInstruction(
         PictogramId.DESTINATION -> "DEST"
         PictogramId.EXIT_HIGHWAY, PictogramId.EXIT_HIGHWAY_34 -> "EXT"
         PictogramId.ENTER_HIGHWAY, PictogramId.ENTER_HIGHWAY_35 -> "MRG"
+        else -> roundaboutAction(pic) // null for compass headings/ferries: title fallback
+    }
+
+    private fun roundaboutAction(pic: Int): String? = when (pic) {
         PictogramId.ROUNDABOUT_EXIT_45 -> "RND1"
         PictogramId.ROUNDABOUT_EXIT_90 -> "RND2"
         PictogramId.ROUNDABOUT_EXIT_135 -> "RND3"
@@ -111,7 +120,7 @@ data class NavInstruction(
         PictogramId.ROUNDABOUT_EXIT_225 -> "RND5"
         PictogramId.ROUNDABOUT_EXIT_270 -> "RND6"
         PictogramId.ROUNDABOUT_EXIT_315 -> "RND7"
-        else -> null // compass headings, ferries: fall back to the wording
+        else -> null
     }
 
     private fun titleAction(): String {
@@ -127,12 +136,12 @@ data class NavInstruction(
 
     /** Countdown distance in TVS's rendering: `200M`, `1.2K`, `8K`, `65K`. */
     private fun countdownDistance(d: Int): String = when {
-        d < 1000 -> "${d}M"
-        d < 10_000 -> {
-            val oneDecimal = String.format(Locale.US, "%.1f", d / 1000.0)
+        d < METRES_PER_KM -> "${d}M"
+        d < TEN_KM_M -> {
+            val oneDecimal = String.format(Locale.US, "%.1f", d / METRES_PER_KM.toDouble())
             (if (oneDecimal.endsWith(".0")) oneDecimal.dropLast(2) else oneDecimal) + "K"
         }
-        else -> "${d / 1000}K"
+        else -> "${d / METRES_PER_KM}K"
     }
 
     /**

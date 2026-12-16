@@ -379,10 +379,10 @@ internal class MapNavViewModel(
         val fixAt = lastFixAtMs
         val staleMs = if (fixAt == null) 0L else (clock() - fixAt).coerceAtLeast(0)
         val hint = lastAlongM
-        return if (fixAt != null && staleMs > STALE_FIX_MS &&
-            lastSpeedMps > MIN_EXTRAPOLATE_MPS && hint != null
-        ) {
-            val extrapolated = (hint + lastSpeedMps * (staleMs / 1000.0))
+        val starved = fixAt != null && staleMs > STALE_FIX_MS
+        val moving = lastSpeedMps > MIN_EXTRAPOLATE_MPS && hint != null
+        return if (starved && moving) {
+            val extrapolated = (hint + lastSpeedMps * (staleMs / MILLIS_PER_SECOND))
                 .coerceIn(0.0, r.totalDistanceM)
             progressAt(r, extrapolated).copy(offRouteM = offRouteM(r, at))
         } else {
@@ -573,6 +573,8 @@ internal class MapNavViewModel(
 
         /** Below this speed dead-reckoning would invent motion that is not there. */
         const val MIN_EXTRAPOLATE_MPS = 1f
+
+        private const val MILLIS_PER_SECOND = 1000.0
 
         fun factory(app: Application): ViewModelProvider.Factory = viewModelFactory {
             initializer {
