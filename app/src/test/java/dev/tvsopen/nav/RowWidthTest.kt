@@ -163,7 +163,7 @@ class RowWidthTest {
         assertEquals("IN 50M LFT", step.copy(distanceMeters = 50).countdownLine())
         assertEquals("LFT NOW", step.copy(distanceMeters = 49).countdownLine())
         assertEquals("IN 1200M LFT", step.copy(distanceMeters = 1200).countdownLine())
-        assertEquals("STAY 8K", step.copy(pictogram = 7, distanceMeters = 8000).countdownLine())
+        assertEquals("STAY 8000M", step.copy(pictogram = 7, distanceMeters = 8000).countdownLine())
         assertEquals("ARRIVED", step.copy(pictogram = 8, distanceMeters = 10).countdownLine())
         assertEquals("DEST 300M", step.copy(pictogram = 8, distanceMeters = 300).countdownLine())
         assertEquals("RND2 NOW", step.copy(pictogram = 66, distanceMeters = 20).countdownLine())
@@ -256,7 +256,7 @@ class RowWidthTest {
         )
         val phrase = step.countdownLine(RowChars.NTORQ_LINE_2)
         assertEquals("IN 2320M RGT", phrase)
-        assertEquals("Example Rd", step.streetLine(RowChars.NTORQ_LINE_2))
+        assertEquals("Example RD", step.streetLine(RowChars.NTORQ_LINE_2))
     }
 
     @Test
@@ -306,7 +306,7 @@ class RowWidthTest {
             pictogram = null,
             provider = "test",
         )
-        assertEquals("IN 6.9K GO", step.countdownLine())
+        assertEquals("IN 6900M GO", step.countdownLine())
         assertTrue("place belongs on the street line", step.streetLine().contains("Example"))
     }
 }
