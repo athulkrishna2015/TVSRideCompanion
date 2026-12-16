@@ -481,7 +481,7 @@ class MapNavViewModelTest {
     @Test
     fun `off route for longer than the hold time triggers exactly one reroute while it is slow`() {
         navigating()
-        location.emit(farOff) // timer starts
+        location.emit(farOff, speedMps = 10f) // timer starts (moving rider)
         now += 10_000
         vm.onTick() // not yet: the hold is strictly longer than 10 s
         assertEquals("Navigating to Dest", state.status.text)
@@ -515,7 +515,7 @@ class MapNavViewModelTest {
     @Test
     fun `the timer restarts after a reroute lands`() {
         navigating()
-        location.emit(farOff)
+        location.emit(farOff, speedMps = 10f)
         now += 10_001
         http.routeAnswers.addLast { okRoute }
         vm.onTick()
@@ -536,7 +536,7 @@ class MapNavViewModelTest {
     @Test
     fun `reroute failure shows its status and keeps navigating`() {
         navigating()
-        location.emit(farOff)
+        location.emit(farOff, speedMps = 10f)
         now += 10_001
         http.routeAnswers.addLast { throw IOException("HTTP 503 from router.project-osrm.org") }
         vm.onTick()
