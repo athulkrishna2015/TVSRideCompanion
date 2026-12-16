@@ -25,6 +25,29 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.8 — 2026-12-17 (versionCode 59)
+
+Missed calls finally count on the cluster, and in-app navigation
+stays live screen-off, resumes after reconnects, and searches as
+you type.
+
+- Fixed: **missed calls:** counted from missed-call notifications
+  into keepalive byte 10, where the cluster firmware renders
+  "N MISSED CALLS" like the official app; the count resets at trip
+  end. Missed calls no longer post a caller alert.
+- Fixed: **in-app navigation:** search suggestions populate live as
+  you type (600 ms debounce, stale hits dropped, spinner shown).
+- Fixed: **in-app navigation:** the maneuver banner shows the full
+  instruction with a large arrow and countdown plus a GPS-freshness
+  line, for a safe glance while riding.
+- Fixed: **navigation (all providers):** screen-off Maps repost
+  gaps no longer blank the route (stale watchdog 60 s → 3 min), and
+  leaving the nav screen no longer stops guidance — a reconnect
+  resumes the live step by itself.
+- Fixed: **in-app navigation:** dead-reckoning falls back to the
+  cluster's own speed when GPS delivery freezes, and a parked rider
+  never accumulates off-route reroute time.
+
 ## v4.1.7 — 2026-12-16 (versionCode 58)
 
 Aligns the navigation wire format with the official app's captured
