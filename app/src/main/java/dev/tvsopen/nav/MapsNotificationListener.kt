@@ -237,6 +237,7 @@ class MapsNotificationListener : NotificationListenerService() {
         _navigating.value = true
     }
 
+    @Suppress("LongParameterList") // one documented parameter per notification fact
     private fun postCall(
         key: String,
         pkg: String,
@@ -564,7 +565,7 @@ class MapsNotificationListener : NotificationListenerService() {
                 // decides; nothing is invented here.
                 if (!Session.hud.value.active) {
                     listener.handler.removeCallbacks(listener.navWatchdog)
-                    listener.handler.postDelayed(listener.navWatchdog, 1_000L)
+                    listener.handler.postDelayed(listener.navWatchdog, WARM_CHECK_MS)
                 }
             }
         }
@@ -598,6 +599,9 @@ class MapsNotificationListener : NotificationListenerService() {
          * screen-off repost gap without hanging a finished route.
          */
         private const val NAV_STALE_MS = 180_000L
+
+        /** Delay before the reconnect warm-check re-tests liveness. */
+        private const val WARM_CHECK_MS = 1_000L
 
         val DEFAULT_MAPS_PACKAGES = setOf(
             "com.google.android.apps.maps",       // Google Maps
