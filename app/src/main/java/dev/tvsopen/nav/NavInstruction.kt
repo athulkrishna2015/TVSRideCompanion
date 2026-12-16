@@ -139,7 +139,7 @@ data class NavInstruction(
         d < METRES_PER_KM -> "${d}M"
         d < TEN_KM_M -> {
             val oneDecimal = String.format(Locale.US, "%.1f", d / METRES_PER_KM.toDouble())
-            (if (oneDecimal.endsWith(".0")) oneDecimal.dropLast(2) else oneDecimal) + "K"
+            oneDecimal.removeSuffix(".0") + "K"
         }
         else -> "${d / METRES_PER_KM}K"
     }
