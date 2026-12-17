@@ -365,7 +365,7 @@ class DriverPinTest {
     fun `ntorq caller frames is one 20-byte text row and ignores the country code`() {
         // The official app sends the resolved contact name only; the number is
         // used only when there is no contact name.
-        val expected = hex("5B 43 41 61 72 61 76 00*13 FF")
+        val expected = hex("5B 43 41 61 72 61 76 00*12 FF")
         val d = NtorqDriver()
         val withCode = d.buildCallerFrames("9876543210", "+91", "Aarav")
         assertEquals(1, withCode.size)
