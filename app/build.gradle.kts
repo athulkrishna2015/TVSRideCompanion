@@ -41,8 +41,8 @@ android {
         applicationId = "dev.tvsopen"
         minSdk = 26
         targetSdk = 34
-        versionCode = 59
-        versionName = "4.1.8"
+        versionCode = 60
+        versionName = "4.1.9"
     }
 
     signingConfigs {
