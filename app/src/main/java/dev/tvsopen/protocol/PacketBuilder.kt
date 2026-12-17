@@ -380,7 +380,7 @@ object PacketBuilder {
     internal fun riderName(name: String): ByteArray = textRow(OutboundId.RIDER_NAME, name)
 
     /**
-     * Caller info text row: number and name.
+     * Caller info text row: contact name only when available, otherwise number.
      *
      * [state] is accepted for interface symmetry with the other drivers but
      * is **not encoded**: the Ntorq caller row is a plain text row with no
@@ -388,7 +388,7 @@ object PacketBuilder {
      * sent (clearing uses a blank row, see `RideService.sendCallEnded`).
      */
     internal fun callerInfo(number: String, name: String?, state: Int = Command.CALL_RINGING): ByteArray {
-        val text = if (name.isNullOrBlank()) number else "$name · $number"
+        val text = if (name.isNullOrBlank()) number else name
         return textRow(OutboundId.CALLER, text)
     }
 

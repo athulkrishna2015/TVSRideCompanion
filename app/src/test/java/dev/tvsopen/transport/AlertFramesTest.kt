@@ -127,11 +127,11 @@ class AlertFramesTest {
     }
 
     @Test
-    fun `with no driver frames a call falls back to one caller text row of name and number`() {
+    fun `with no driver frames a call fallback matches official app with name only`() {
         val plan = AlertFrames.plan(FakeDriver(), call("Asha", "Mobile · 5551234"))
 
         assertEquals(1, plan.frames.size)
-        assertArrayEquals(textRow(0x43, "Asha 5551234"), plan.frames[0])
+        assertArrayEquals(textRow(0x43, "Asha"), plan.frames[0])
         assertNull(plan.logLine)
     }
 

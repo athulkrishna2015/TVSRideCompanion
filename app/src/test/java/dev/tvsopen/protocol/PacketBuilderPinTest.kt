@@ -508,12 +508,9 @@ class PacketBuilderPinTest {
     }
 
     @Test
-    fun `caller info with a name truncates the number at seventeen columns`() {
-        // Pins existing behaviour: "Aarav <middle dot> +919876543210" folds to
-        // "Aarav +919876543210" (19 chars) and is cut to "Aarav +9198765432",
-        // losing the last two digits of the number.
+    fun `caller info with a name matches official app by sending name only`() {
         assertArrayEquals(
-            hex("5B 43 41 61 72 61 76 20 2B 39 31 39 38 37 36 35 34 33 32 FF"),
+            hex("5B 43 41 61 72 61 76 00*13 FF"),
             PacketBuilder.callerInfo("+919876543210", "Aarav"),
         )
     }

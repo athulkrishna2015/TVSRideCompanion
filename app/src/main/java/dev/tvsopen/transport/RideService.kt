@@ -39,6 +39,7 @@ import dev.tvsopen.session.ClusterAlert
 import dev.tvsopen.session.Session
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -436,10 +437,22 @@ class RideService : android.app.Service() {
                 }
                 launch {
                     var lastAlert: ClusterAlert? = null
+                    var ringingCall: ClusterAlert? = null
+                    var callRepeatJob: Job? = null
                     Session.alert.collect { alert ->
                         val t = link.transport ?: return@collect
                         if (t.state.value != ConnectionState.CONNECTED) {
                             lastAlert = alert
+                            if (alert?.kind == ClusterAlert.Kind.CALL) {
+                                ringingCall = alert
+                                if (callRepeatJob == null) {
+                                    callRepeatJob = startCallFrameRepeater(drv) { ringingCall }
+                                }
+                            } else {
+                                ringingCall = null
+                                callRepeatJob?.cancel()
+                                callRepeatJob = null
+                            }
                             return@collect
                         }
                         if (alert != null) {
@@ -449,7 +462,20 @@ class RideService : android.app.Service() {
                             // identical, so send it once. Session already
                             // holds the newer key, so removal still clears.
                             if (!alert.sameContent(lastAlert)) sendAlert(drv, t, alert)
+                            if (alert.kind == ClusterAlert.Kind.CALL) {
+                                ringingCall = alert
+                                if (callRepeatJob == null) {
+                                    callRepeatJob = startCallFrameRepeater(drv) { ringingCall }
+                                }
+                            } else {
+                                ringingCall = null
+                                callRepeatJob?.cancel()
+                                callRepeatJob = null
+                            }
                         } else if (lastAlert?.kind == ClusterAlert.Kind.CALL) {
+                            ringingCall = null
+                            callRepeatJob?.cancel()
+                            callRepeatJob = null
                             sendCallEnded(drv, t)
                         } else if (lastAlert?.kind == ClusterAlert.Kind.MESSAGE) {
                             clearSocialCounts(drv, t)
@@ -510,7 +536,9 @@ class RideService : android.app.Service() {
             // StateFlow will not re-fire for the same value
             // on reconnect, so replay the current one here.
             link.transport?.let { t ->
-                Session.alert.value?.let { alert -> sendAlert(drv, t, alert) }
+                Session.alert.value?.let { alert ->
+                    sendAlert(drv, t, alert)
+                }
             }
             if (driver.capabilities.keepalive) {
                 b.startKeepalive {
@@ -650,6 +678,19 @@ class RideService : android.app.Service() {
             plan.logLine?.let { Log.i(TAG, it) }
         } else {
             Log.w(TAG, "cluster alert frame not sent; link not ready")
+        }
+    }
+
+    /** Repeats the current caller row at the cadence observed in TVS Connect. */
+    private fun startCallFrameRepeater(
+        driver: ProtocolDriver,
+        currentCall: () -> ClusterAlert?,
+    ): Job = scope.launch {
+        while (true) {
+            delay(CallFrameRepeatPolicy.INTERVAL_MS)
+            val alert = currentCall() ?: break
+            val transport = link.transport ?: continue
+            if (transport.state.value == ConnectionState.CONNECTED) sendAlert(driver, transport, alert)
         }
     }
 

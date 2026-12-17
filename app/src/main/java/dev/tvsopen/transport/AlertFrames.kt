@@ -36,8 +36,9 @@ internal object AlertFrames {
                 if (frames.isNotEmpty()) {
                     AlertWrite(frames, "cluster call alert: mirrored (${frames.size} frames)")
                 } else {
-                    // Generic fallback: a plain text row with the caller.
-                    val text = if (name != null) "$name $number" else number.ifBlank { alert.title }
+                    // Match TVS Connect: show a resolved contact name, otherwise
+                    // fall back to the raw caller number.
+                    val text = name ?: number.ifBlank { alert.title }
                     AlertWrite(listOf(PacketBuilder.textRow(OutboundId.CALLER, text)), null)
                 }
             }

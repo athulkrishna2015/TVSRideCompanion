@@ -98,6 +98,7 @@ class SanitizeTest {
         val caller = PacketBuilder.callerInfo("+919876543210", "Aarav")
         assertEquals(20, caller.size)
         assertEquals(0x43.toByte(), caller[1])          // OutboundId.CALLER
+        assertEquals("Aarav", textOf(caller)) // TVS Connect sends contact name only.
         assertEquals(0xFF.toByte(), caller[19])
     }
 
