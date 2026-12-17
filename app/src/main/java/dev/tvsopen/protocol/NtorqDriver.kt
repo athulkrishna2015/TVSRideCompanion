@@ -499,10 +499,15 @@ class NtorqDriver(
             // on the Ntorq 150 TFT (captured 2026-12-14: `5A 4E 00 15 00 32 00
             // 46 50 00 01 FF ...`). The cluster ignored our `01`.
             if (model == VehicleModel.NTORQ_150_TFT && nav.active) it[NAV_ACTIVE_INDEX] = TFT_NAV_ACTIVE
-            // Official-app capture (2026-12-16, 343 control frames): byte 14
-            // is 1 exactly when a real distance is being sent and 0 on the
-            // blank control frame. The Jupiter reference builder leaves it
-            // zero; the Ntorq firmware path is the one observed setting it.
+            // Byte 14 semantics are still open. The 2026-12-16 capture
+            // carried 1 on every frame with a real distance (500 m) and 0
+            // on the blank frame; the 2026-12-17 capture carries 5 with a
+            // real distance (50 m) — same app version, so it is a quantity
+            // (next-to-next instruction distance is the leading candidate),
+            // not a present-flag. The vendor builder writes 0 and the
+            // cluster renders distance/pictogram identically for 0, 1 and
+            // 5 (verified live), so keep the harmless 1-while-navigating
+            // convention until a capture distinguishes the quantity.
             if (nav.active && nav.distanceToTurnMeters > 0) {
                 it[NAV_DISTANCE_PRESENT_INDEX] = 1
             }
@@ -584,7 +589,7 @@ class NtorqDriver(
 /** Byte of the `0x5A 0x4E` navigation control frame that flags navigation on. */
 private const val NAV_ACTIVE_INDEX = 11
 
-/** Byte 14 of the control frame: 1 exactly when a real distance is sent. */
+/** Byte 14 of the control frame: semantics open (see buildNavControl). */
 private const val NAV_DISTANCE_PRESENT_INDEX = 14
 
 /** The Ntorq 150 TFT's "navigation on" value in that byte. */

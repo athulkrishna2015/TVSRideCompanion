@@ -477,6 +477,14 @@ Byte 17 of `0x4A` per the Jupiter report. Verify: capture with the byte 0, then
 
 ## Tooling
 
+- `tools/mock-injector/` — hidden-API mock-location injector
+  (`ILocationManager.setTestProviderLocation` via reflection) that replays
+  a GPX track with speed+bearing; the shell `cmd location` setter cannot
+  set either on this build. Verified 2026-12-17: Google Maps follows the
+  fixes, but **Mappls ignores mock locations entirely** (arrow, banner and
+  route origin stay frozen under teleport/restart/re-search attempts), so
+  an official-app countdown capture needs real movement. See
+  `tools/mock-injector/README.md`.
 - `tools/hci/` — decode helpers for the snoop log.
 - REA MCP is wired up for APK work: `inspect_android_package`,
   `search_android_classes`, `inspect_android_class`, `inspect_android_method`
