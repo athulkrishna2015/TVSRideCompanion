@@ -686,9 +686,9 @@ class RideService : android.app.Service() {
         driver: ProtocolDriver,
         currentCall: () -> ClusterAlert?,
     ): Job = scope.launch {
-        while (true) {
+        while (currentCall() != null) {
             delay(CallFrameRepeatPolicy.INTERVAL_MS)
-            val alert = currentCall() ?: break
+            val alert = currentCall() ?: return@launch
             val transport = link.transport ?: continue
             if (transport.state.value == ConnectionState.CONNECTED) sendAlert(driver, transport, alert)
         }
