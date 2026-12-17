@@ -207,7 +207,7 @@ class LinkControllerTest {
         transport.connectTimeout()
         sched.runCurrent()
         assertEquals(
-            "I: unexpected drop; reconnect 2/10 in 10000ms",
+            "5000 I: unexpected drop; reconnect 2/10 in 10000ms",
             host.timedLogs.last(),
         )
         assertEquals(listOf(15_000L), sched.pendingTimerDueTimes())

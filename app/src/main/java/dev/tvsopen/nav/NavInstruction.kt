@@ -87,6 +87,8 @@ private val TITLE_DIRECTION_OVERRIDES: List<Pair<Regex, Pair<String, String>>> =
         ("LNC" to "^"),
 )
 
+private val DEPARTURE_TITLE = Regex("\\b(?:start(?:ing)?|depart|head\\s+out)\\b", RegexOption.IGNORE_CASE)
+
 /**
  * One turn-by-turn instruction, normalised across map providers.
  */
@@ -188,9 +190,10 @@ data class NavInstruction(
     fun directionCode(): Pair<String, String> {
         val fromTitle = titleDirectionCode()
         val coded = pictogram?.let { PICTOGRAM_CODES[it] }
+        val isDeparture = DEPARTURE_TITLE.containsMatchIn(title)
         return when {
             fromTitle != null -> fromTitle
-            coded?.first == "STR" && titleAction() == "GO" -> "DEP" to "^"
+            coded?.first == "STR" && isDeparture -> "DEP" to "^"
             coded != null -> coded
             else -> titleAction() to NavShortCodes.asciiArrow(pictogram)
         }

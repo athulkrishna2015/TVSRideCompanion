@@ -150,9 +150,9 @@ class NavTickPlanTest {
         val t = send(jupiterTick(long))
         assertEquals(false, t.twoRows)
         assertEquals(true, t.primaryIsStreet)
-        assertEquals("5A4E04B0000C0004B042010100000100000000FF", hex(t.control))
+        assertEquals("5A4E04B0000C0004B042010100000000000000FF", hex(t.control))
         assertEquals("5B50726F756E6461626F75745F657869745F61FF00", hex(t.pictogram))
-        assertEquals("5B4F4F757465722052696E6720520000000000FF", hex(t.primaryText))  // "Outer Ring R"
+        assertEquals("5B4F4F757465722052696E6720524420535643FF", hex(t.primaryText))  // "Outer Ring RD SVC"
         assertNull(t.secondaryText)
     }
 
@@ -200,7 +200,7 @@ class NavTickPlanTest {
         val t = send(ntorqTick(long, carried))
         assertEquals(carried, t.state)
         assertEquals("5A4E04B0000C0004B042010100000100000000FF", hex(t.control))
-        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText)) // "r Ring RD -"
+        assertEquals("5B4F722052696E672052442053560000000000FF", hex(t.primaryText)) // "r Ring RD SV"
         assertNull(t.secondaryText)
     }
 
@@ -242,7 +242,7 @@ class NavTickPlanTest {
         // the manoeuvre reset only restarts the phrase slot counter.
         val t = send(ntorqTick(long.copy(title = "Turn right"), carried))
         assertEquals(carried.copy(maneuverTick = 0, lastManeuverKey = "Turn right|66"), t.state)
-        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText))   // "r Ring RD -"
+        assertEquals("5B4F722052696E672052442053560000000000FF", hex(t.primaryText))   // "r Ring RD SV"
         assertNull(t.secondaryText)
     }
 
@@ -254,7 +254,7 @@ class NavTickPlanTest {
             t.state,
         )
         assertEquals("5A4E04B0000C0004B043010100000100000000FF", hex(t.control))
-        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText))   // "r Ring RD -"
+        assertEquals("5B4F722052696E672052442053560000000000FF", hex(t.primaryText))   // "r Ring RD SV"
         assertNull(t.secondaryText)
     }
 
@@ -281,7 +281,7 @@ class NavTickPlanTest {
     fun `a trailing ETA in the street is not part of the street key`() {
         val t = send(ntorqTick(long.copy(street = "Outer Ring Road - Service Road ETA 4 min"), carried))
         assertEquals(carried, t.state)
-        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText))
+        assertEquals("5B4F722052696E672052442053560000000000FF", hex(t.primaryText))
         assertNull(t.secondaryText)
     }
 

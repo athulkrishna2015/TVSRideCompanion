@@ -115,10 +115,10 @@ class NavigationBridgeLoopTest {
         assertEquals(
             listOf(
                 "5A4E00FA00050000FA00020100000100000000FF ok",
-                "5B4F494E203235304D204C4654000000000000FF ok",   // "LFT<- 250M"
+                "5B4F4C46543C2D203235304D00000000000000FF ok",   // "LFT<- 250M"
                 "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
                 "5A4E00FA00050000FA00020100000100000000FF ok",
-                "5B4F494E203235304D204C4654000000000000FF ok",   // "LFT<- 250M"
+                "5B4F4C46543C2D203235304D00000000000000FF ok",   // "LFT<- 250M"
                 "5B504D47205244000000000000000000000000FF ok",   // "MG RD"
             ),
             r.attempts,
@@ -182,7 +182,7 @@ class NavigationBridgeLoopTest {
                 "5A4E04B0000C0004B042010100000100000000FF ok",
                 "5B4F7465722052696E67205244000000000000FF ok",   // "ter Ring RD"
                 "5A4E04B0000C0004B042010100000100000000FF ok",
-                "5B4F65722052696E67205244202D0000000000FF ok",   // "er Ring RD -"
+                "5B4F65722052696E6720524420530000000000FF ok",   // "er Ring RD S"
             ),
             r.attempts,
         )
