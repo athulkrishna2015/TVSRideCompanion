@@ -217,6 +217,7 @@ class MapsNotificationListener : NotificationListenerService() {
             etaMinutes = parsed.etaMinutes,
             pictogram = parsed.pictogram,
             provider = pkg,
+            remainingMeters = parsed.remainingMeters,
         )
         // Maneuver text and street names are route data; never write them.
         Log.i(TAG, "nav step mirrored")
@@ -226,6 +227,10 @@ class MapsNotificationListener : NotificationListenerService() {
                 instructionTitle = step.title,
                 street = step.street,
                 distanceMeters = step.distanceMeters,
+                // Written on every step, including 0: omitting it let a
+                // previous source's total (e.g. the in-app engine's) ride
+                // along frozen on a later provider's route.
+                remainingMeters = step.remainingMeters,
                 etaMinutes = step.etaMinutes,
                 pictogramId = step.pictogram,
                 provider = step.provider,
@@ -451,7 +456,7 @@ class MapsNotificationListener : NotificationListenerService() {
                 return@Runnable
             }
             Log.i(TAG, "navigation ended")
-            Session.onHud { it.copy(active = false) }
+            Session.onHud { it.copy(active = false, remainingMeters = 0) }
             activeNavPackage = null
             _navigating.value = false
             _instruction.value = null
@@ -498,7 +503,7 @@ class MapsNotificationListener : NotificationListenerService() {
             activeNavPackage?.let { hasLiveNavNotification(it) } == true
         if (NavWatchdogPolicy.shouldClear(Session.hud.value.active, quietMs, NAV_STALE_MS, stillLive)) {
             Log.i(TAG, "navigation step timed out; clearing HUD")
-            Session.onHud { it.copy(active = false) }
+            Session.onHud { it.copy(active = false, remainingMeters = 0) }
             activeNavKey = null
             activeNavPackage = null
             _navigating.value = false

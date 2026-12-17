@@ -35,6 +35,13 @@ data class ParsedNav(
     val distanceMeters: Int,
     val etaMinutes: Int,
     val pictogram: Int?,
+    /**
+     * Total route distance remaining, metres; 0 when the provider does not
+     * say. Never inherited from a previous step or route: the HUD copy in
+     * the listener writes this on every step, and the frame builder falls
+     * back to the turn distance while it is 0.
+     */
+    val remainingMeters: Int = 0,
 )
 
 // Notification classification lives in NotificationClassifier, called from
@@ -139,6 +146,7 @@ object NavParsing {
             street = street,
             distanceMeters = distance,
             etaMinutes = extractEtaMinutesAt(nowMinutes, subText, bigText, text, title),
+            remainingMeters = extractRemaining(subText, text, bigText),
             // Tier 2 resolution: the cluster icon table is closed, so fall back
             // to the words when the provider gives us no usable icon.
             // Prefer the maneuver: an arrival-clock sub-text must not override
@@ -161,6 +169,24 @@ object NavParsing {
             }
         }
         return -1
+    }
+
+    /**
+     * Total remaining from a trip-metrics field: Google Maps puts
+     * `9 min · 4.8 km · 12:40 PM ETA` in the sub-text (captured live
+     * 2026-12-17), the TVS provider puts the same shape in `text`. The
+     * distance token inside a trip-metrics field is the trip total, never
+     * the turn distance — that one is searched for separately in [parse].
+     * Returns 0 when no field carries metrics, so the builder reuses the
+     * turn distance instead of any stale total from an earlier route.
+     */
+    fun extractRemaining(vararg texts: String?): Int {
+        for (t in texts) {
+            if (t.isNullOrBlank() || !isTripMetrics(t)) continue
+            val d = extractDistance(t)
+            if (d >= 0) return d
+        }
+        return 0
     }
 
     /**

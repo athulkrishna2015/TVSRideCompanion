@@ -100,8 +100,65 @@ class NavParsingTest {
             subText = "1 hr 8 min · 38 km · 9:16 PM ETA",
         )
         assertEquals(450, parsed.distanceMeters)
+        assertEquals("trip total rides in the sub-text metrics", 38000, parsed.remainingMeters)
         assertEquals(68, parsed.etaMinutes)
         assertEquals("Arrive at 11:41 AM", parsed.maneuver)
+    }
+
+    // --- Total remaining -----------------------------------------------------
+
+    @Test
+    fun `google maps sub text trip metrics carry total remaining`() {
+        // Live shape 2026-12-17: turn distance in the title, trip total in
+        // the sub-text metrics. The two must not be conflated — conflating
+        // them is how the cluster showed a frozen total from an old route.
+        val p = NavParsing.parse(
+            title = "2.5 km",
+            text = "Example Road",
+            bigText = "",
+            subText = "9 min · 4.8 km · 12:40 PM ETA",
+            nowMinutes = 12 * 60 + 30,
+        )
+        assertEquals(2500, p.distanceMeters)
+        assertEquals(4800, p.remainingMeters)
+        assertEquals(9, p.etaMinutes)
+    }
+
+    @Test
+    fun `captured arrival metrics parse with no turn distance anywhere`() {
+        // Verbatim field values from a live notification, 2026-12-17 (place
+        // names omitted; only the metrics string is pinned).
+        val p = NavParsing.parse(
+            title = "",
+            text = "",
+            bigText = "",
+            subText = "0 min · 20 m · 12:44 PM ETA",
+            nowMinutes = 12 * 60 + 44,
+        )
+        assertEquals(20, p.distanceMeters)
+        assertEquals(20, p.remainingMeters)
+        assertEquals(0, p.etaMinutes)
+    }
+
+    @Test
+    fun `provider that never states a total leaves remaining zero`() {
+        // The 2026-10-12 shape: sub-text is a bare arrival clock. Remaining
+        // stays 0 and the frame builder falls back to the turn distance.
+        val p = NavParsing.parse("550 m", "Example Road", "", "1:58 PM", onePm)
+        assertEquals(550, p.distanceMeters)
+        assertEquals(0, p.remainingMeters)
+    }
+
+    @Test
+    fun `tvs trip metrics in text carry total remaining`() {
+        val p = NavParsing.parse(
+            title = "Turn left onto Hill View Road",
+            text = "2.32 km • 3 min • 11:40 AM ETA",
+            bigText = "",
+            subText = "",
+            nowMinutes = 11 * 60 + 37,
+        )
+        assertEquals(2320, p.remainingMeters)
     }
 
     // --- ETA -----------------------------------------------------------------
