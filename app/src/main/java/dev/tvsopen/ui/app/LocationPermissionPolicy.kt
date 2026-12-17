@@ -28,7 +28,14 @@ import android.os.Build
  */
 internal object LocationPermissionPolicy {
 
-    /** Foreground (while-in-use) location request for the current grants. */
+    /**
+     * Foreground (while-in-use) location request for the current grants.
+     * [coarseGranted] is deliberately not branched on: on API 31+ the pair
+     * is requested as a unit even when coarse is already granted (see the
+     * type KDoc) — the parameter keeps call sites stating the full grant
+     * picture, and the tests pin both coarse states to the same request.
+     */
+    @Suppress("UnusedParameter")
     fun foregroundRequest(sdkInt: Int, fineGranted: Boolean, coarseGranted: Boolean): List<String> =
         when {
             fineGranted -> emptyList()

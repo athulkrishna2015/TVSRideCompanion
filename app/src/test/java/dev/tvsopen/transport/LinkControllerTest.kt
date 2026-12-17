@@ -366,7 +366,11 @@ class LinkControllerTest {
         assertTrue(link.connect(a, race))
         assertEquals(listOf("I: connection to requested cluster already active; keeping it"), host.events)
         sched.advanceTo(15_000)
-        assertEquals("no re-arm while CONNECTING", listOf("I: connection to requested cluster already active; keeping it"), host.events)
+        assertEquals(
+            "no re-arm while CONNECTING",
+            listOf("I: connection to requested cluster already active; keeping it"),
+            host.events,
+        )
         transport.connectTimeout()
         sched.runCurrent()
         assertEquals("I: unexpected drop; reconnect 2/10 in 10000ms", host.events.last())

@@ -123,9 +123,9 @@ class NavShortCodesTest {
         val arrows = (50..57).map { NavShortCodes.asciiArrow(it) }
         assertEquals(8, arrows.distinct().size)
         assertEquals("^", arrows[0])   // north
-        assertEquals(">>", arrows[2])  // east
-        assertEquals("vv", arrows[4])  // south
-        assertEquals("<<", arrows[6])  // west
+        assertEquals(">", arrows[2])  // east
+        assertEquals("V", arrows[4])  // south
+        assertEquals("<", arrows[6])  // west
         val kept = "+-<>^ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 "
         for (id in 50..57) {
             assertTrue(NavShortCodes.asciiArrow(id).all { it in kept })

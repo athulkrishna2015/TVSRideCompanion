@@ -313,8 +313,8 @@ pictogram glyph from the control frame), leaving line 2 — 12 characters on
 instruction on its own. Inside 1 km of the turn it is the countdown
 phrase from `NavInstruction.countdownLine` — truncated action word, the
 arrow that points the way the manoeuvre goes, and the distance:
-`LFT<- 200M` → `LFT<- 50M` → `LFT<- NOW`; `STAY^ 800M` on a straight leg;
-`ARRIVED` at the end. At/over 1 km the phrase gives way and the street
+`LFT<- 200M` → `LFT<- 50M` → `LFT<- NOW`; `STR^ 800M` on a straight leg;
+`DST NOW` at the destination. At/over 1 km the phrase gives way and the street
 name (place only, rolling one character per send) owns the line — the
 firmware distance integer is still on line 1 either way (rider-reported
 2026-12-17, from cluster photos: "only say in 500m turn left like that
@@ -330,26 +330,51 @@ the same families):
 
 | Manoeuvre | Token + arrow | Example (500 m) |
 | :--- | :--- | :--- |
-| Turn / next / at junction / at fork left | `LFT<-` | `LFT<- 500M` |
+| Continue straight (through) | `STR^` | `STR^ 500M` |
+| Turn left | `LFT<-` | `LFT<- 500M` |
+| Turn right | `RGT->` | `RGT-> 500M` |
+| Slight left (bear/slide/keep left) | `SLL<` | `SLL< 500M` |
+| Slight right (bear/slide/keep right) | `SLR>` | `SLR> 500M` |
 | Sharp left (incl. at junction) | `SHL<<` | `SHL<< 500M` |
-| Slight left / continue left / merge left | `SLG<` | `SLG< 500M` |
-| Turn / next / at junction / at fork right | `RGT->` | `RGT-> 500M` |
 | Sharp right (incl. at junction) | `SHR>>` | `SHR>> 500M` |
-| Slight right / continue right / merge right | `SRG>` | `SRG> 500M` |
-| U-turn (incl. OSM `reverse`) | `UTN` | `UTN 500M` |
-| Straight / through | `STAY^` | `STAY^ 500M` |
-| Roundabout exits 1–7 (bare: `RND`) | `RND1O`…`RND7O` | `RND2O 500M` |
-| Highway exit | `EXTX` | `EXTX 500M` |
-| Merge onto highway | `MRG^` | `MRG^ 500M` |
-| Destination | `DEST` | `DEST 500M` |
-| Ferry (take/leave) | `FRY` | `FRY 500M` |
-| Head N / NE / E / SE / S / SW / W / NW | `N^` `NE^>` `E>>` `SEv>` `Svv` `SWv<` `W<<` `NW^<` | `NE^> 500M` |
+| U-turn (incl. OSM `reverse`) | `UTN^V` | `UTN^V 500M` |
+| Roundabout exits 1–7 | `RND1<>`…`RND7<>` | `RND2<> 500M` |
+| Roundabout (bare/180°, see note) | `RND<>` | `RND<> 500M` |
+| Fork, keep left / right | `FKL<` / `FKR>` | `FKL< 500M` |
+| Fork, no side (title tier) | `FRK^` | `FRK^ 500M` |
+| Left / right at junction (incl. take-at-junction) | `JCL<-` / `JCR->` | `JCL<- 500M` |
+| Take next left / right | `NXL<-` / `NXR->` | `NXL<- 500M` |
+| Left/right after a curve, continue-left/right | `CVL<-` / `CVR->` | `CVL<- 500M` |
+| Merge left / right (title tier) | `MGL<^` / `MGR^>` | `MGL<^ 500M` |
+| Merge onto highway / enter highway | `MRG^` | `MRG^ 500M` |
+| Exit highway (no side) | `EXT` | `EXT 500M` |
+| Exit on the left / right (title tier) | `EXL<` / `EXR>` | `EXL< 500M` |
+| Destination / arrived | `DST` | `DST 500M` |
+| Destination on left / right (title tier) | `DSL<-` / `DSR->` | `DSL<- 500M` |
+| Take ferry / leave ferry | `FRY` / `FEX` | `FRY 500M` |
+| Head N / NE / E / SE / S / SW / W / NW | `HDN^` `HDNE^>` `HDE>` `HDSEV>` `HDSV` `HDSW<V` `HDW<` `HDNW<^` | `HDNE^> 500M` |
+| Depart / start (title tier) | `DEP^` | `DEP^ 500M` |
+| Use left / centre / right lane (title tier) | `LNL<` / `LNC^` / `LNR>` | `LNL< 500M` |
 
-Inside 50 m the distance becomes `NOW` (`LFT<- NOW`), except
-straight/destination, which become `STRAIGHT` / `ARRIVED`. `EXT`'s arrow
-is `X` because a slip road diverges to either side — the cluster
-pictogram shows which; every other arrow points the way the manoeuvre
-goes. The official TVS app by contrast sends maneuver-only text
+Rows marked "title tier" have no dedicated TVS pictogram id: the side
+word in the provider title supplies the split over the generic
+pictogram. Not adopted from the provider-side wish list, because the
+TVS pictogram set (the only ids the Ntorq cluster can draw) has no
+entries for them: separate U-turn left/right, roundabout turn /
+exit-roundabout / rotary as distinct manoeuvres, intermediate waypoint
+arrival, ferry-train, road-name-change, and exits 8/9. Client states
+(rerouting, GPS lost, toll/tunnel) are phone-side conditions, not route
+steps, and are not sent as countdown phrases.
+
+Inside 50 m the distance becomes `NOW` for every manoeuvre
+(`LFT<- NOW`, `STR^ NOW`, `DST NOW`). Roundabouts share the `<>` arrow
+at every exit — the exit number is in the token, and whether exits run
+clockwise depends on drive side. Id 68 (180°) stays bare `RND<>`
+because it is also the resolver's bare-roundabout id: claiming
+"exit 4" for a plain "roundabout ahead" would mislead. `EXT` carries
+no arrow: a slip road diverges to either side, and the cluster
+pictogram shows which. Every other arrow points the way the manoeuvre
+goes — sharp doubles it, slight singles it. The official TVS app by contrast sends maneuver-only text
 (`Turn left`, Mappls short text) hard-clipped at the 17-byte payload and
 never sends a street name on the Ntorq `0x4F` channel at all (vendor
 source + 2026-12-16 captures) — there is no official scrolling behaviour

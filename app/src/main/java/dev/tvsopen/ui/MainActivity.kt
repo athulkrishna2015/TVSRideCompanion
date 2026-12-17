@@ -52,11 +52,13 @@ class MainActivity : AppCompatActivity() {
 
     private val service by lazy { RideServiceClient(this) }
 
-    /** Precise foreground location re-ask, from the map screen's status chip. */
-    internal fun requestLocationPermissions() = permissions.requestLocation()
-
-    /** Background-location ask (dialog on API 29, Settings page on 30+). */
-    internal fun requestBackgroundLocationPermission() = permissions.requestBackgroundLocation()
+    /**
+     * Location asks from the map screen's status chip: precise foreground
+     * re-ask, or the background ask (dialog on API 29, Settings on 30+).
+     */
+    internal fun requestLocationPermissions(background: Boolean) {
+        if (background) permissions.requestBackgroundLocation() else permissions.requestLocation()
+    }
 
     /**
      * Scan state lives on the activity, not inside AppRoot.

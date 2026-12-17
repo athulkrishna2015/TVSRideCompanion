@@ -196,6 +196,8 @@ class NavShortCodesPinTest {
     // pictogram id, asciiArrow, uiArrow
     // 17/18 changed 2026-12-17: sharp-at-junction now doubles its arrow
     // like sharp turns do (was single <-/->, pinned here before).
+    // Compass 52-56 changed same day to the rider maneuver table forms
+    // (E/W single arrow, uppercase V for south).
     private val arrowPins: List<Triple<Int?, String, String>> = listOf(
         Triple(-1, "", ""),
         Triple(0, "<-", "\u2190"),
@@ -250,11 +252,11 @@ class NavShortCodesPinTest {
         Triple(49, "", ""),
         Triple(50, "^", "\u2191"),
         Triple(51, "^>", "\u2197"),
-        Triple(52, ">>", "\u2192"),
-        Triple(53, "v>", "\u2198"),
-        Triple(54, "vv", "\u2193"),
-        Triple(55, "v<", "\u2199"),
-        Triple(56, "<<", "\u2190"),
+        Triple(52, ">", "\u2192"),
+        Triple(53, "V>", "\u2198"),
+        Triple(54, "V", "\u2193"),
+        Triple(55, "<V", "\u2199"),
+        Triple(56, "<", "\u2190"),
         Triple(57, "^<", "\u2196"),
         Triple(58, "", ""),
         Triple(59, "", ""),

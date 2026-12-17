@@ -528,11 +528,7 @@ fun MapNavScreen(onClose: () -> Unit) {
                         if (needsForeground || state.status == NavStatus.BackgroundLocationNeeded) {
                             TextButton(onClick = {
                                 val activity = ctx.findActivity() as? MainActivity
-                                if (needsForeground) {
-                                    activity?.requestLocationPermissions()
-                                } else {
-                                    activity?.requestBackgroundLocationPermission()
-                                }
+                                activity?.requestLocationPermissions(background = !needsForeground)
                             }) {
                                 Text(if (needsForeground) "Grant" else "Allow")
                             }

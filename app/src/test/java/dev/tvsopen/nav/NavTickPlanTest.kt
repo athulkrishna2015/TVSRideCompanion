@@ -209,7 +209,7 @@ class NavTickPlanTest {
         val t = send(ntorqTick(long.copy(distanceMeters = 900, etaMinutes = 9), carried))
         assertEquals(carried, t.state)
         assertEquals("5A4E0384000900038442010100000100000000FF", hex(t.control))
-        assertEquals("5B4F524E44324F203930304D00000000000000FF", hex(t.primaryText)) // "RND2O 900M"
+        assertEquals("5B4F524E44323C3E203930304D000000000000FF", hex(t.primaryText)) // "RND2<> 900M"
         assertNull(t.secondaryText)
     }
 
@@ -291,17 +291,17 @@ class NavTickPlanTest {
         // rolling street name, two ticks each — but only while far away.
         fun at(maneuverTick: Int, streetTick: Int) =
             send(twoRowTick(long, carried.copy(maneuverTick = maneuverTick, streetTick = streetTick)))
-        assertEquals("5B4F524E44324F20313230304D000000000000FF", hex(at(0, 0).primaryText))
-        assertEquals("5B4F524E44324F20313230304D000000000000FF", hex(at(1, 1).primaryText))
+        assertEquals("5B4F524E44323C3E20313230304D0000000000FF", hex(at(0, 0).primaryText))
+        assertEquals("5B4F524E44323C3E20313230304D0000000000FF", hex(at(1, 1).primaryText))
         assertEquals("5B4F7465722052696E67205244000000000000FF", hex(at(2, 2).primaryText)) // "ter Ring RD"
-        assertEquals("5B4F524E44324F20313230304D000000000000FF", hex(at(4, 3).primaryText))
+        assertEquals("5B4F524E44323C3E20313230304D0000000000FF", hex(at(4, 3).primaryText))
     }
 
     @Test
     fun `inside 1000m the phrase never yields its slot to the street`() {
         val near = carried.copy(maneuverTick = 2, streetTick = 2)
         val t = send(twoRowTick(long.copy(distanceMeters = 999), near))
-        assertEquals("5B4F524E44324F203939394D00000000000000FF", hex(t.primaryText)) // "RND2O 999M"
+        assertEquals("5B4F524E44323C3E203939394D000000000000FF", hex(t.primaryText)) // "RND2<> 999M"
     }
 
     @Test

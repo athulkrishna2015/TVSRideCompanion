@@ -260,11 +260,11 @@ object NavShortCodes {
         // to render as ^, so head south and head west looked like head north.
         PictogramId.HEAD_NORTH -> "^"     // north
         PictogramId.HEAD_NORTHEAST -> "^>"    // northeast
-        PictogramId.HEAD_EAST -> ">>"    // east
-        PictogramId.HEAD_SOUTHEAST -> "v>"    // southeast
-        PictogramId.HEAD_SOUTH -> "vv"    // south
-        PictogramId.HEAD_SOUTHWEST -> "v<"    // southwest
-        PictogramId.HEAD_WEST -> "<<"    // west
+        PictogramId.HEAD_EAST -> ">"    // east
+        PictogramId.HEAD_SOUTHEAST -> "V>"    // southeast (uppercase V: rider's maneuver table)
+        PictogramId.HEAD_SOUTH -> "V"    // south
+        PictogramId.HEAD_SOUTHWEST -> "<V"    // southwest
+        PictogramId.HEAD_WEST -> "<"    // west
         PictogramId.HEAD_NORTHWEST -> "^<"    // northwest
         PictogramId.ROUNDABOUT_EXIT_45,
         PictogramId.ROUNDABOUT_EXIT_90,

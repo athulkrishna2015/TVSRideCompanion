@@ -148,8 +148,8 @@ class RowWidthTest {
     @Test
     fun `countdownLine phrases the distance like the official app`() {
         // One free-text line: truncated action + corresponding arrow +
-        // distance ("LFT<- 200M") counting down to "LFT<- NOW", "STAY^"
-        // on a long leg, "ARRIVED" at the end. Every form fits the
+        // distance ("LFT<- 200M") counting down to "LFT<- NOW", "STR^"
+        // on a long leg, "DST NOW" at the destination. Every form fits the
         // 12-character row by construction.
         val step = NavInstruction(
             title = "Turn left",
@@ -164,11 +164,11 @@ class RowWidthTest {
         assertEquals("LFT<- 50M", step.copy(distanceMeters = 50).countdownLine())
         assertEquals("LFT<- NOW", step.copy(distanceMeters = 49).countdownLine())
         assertEquals("LFT<- 1200M", step.copy(distanceMeters = 1200).countdownLine())
-        assertEquals("STAY^ 8000M", step.copy(pictogram = 7, distanceMeters = 8000).countdownLine())
-        assertEquals("ARRIVED", step.copy(pictogram = 8, distanceMeters = 10).countdownLine())
-        assertEquals("DEST 300M", step.copy(pictogram = 8, distanceMeters = 300).countdownLine())
-        assertEquals("RND2O NOW", step.copy(pictogram = 66, distanceMeters = 20).countdownLine())
-        assertEquals("UTN NOW", step.copy(pictogram = 6, distanceMeters = 0).countdownLine())
+        assertEquals("STR^ 8000M", step.copy(pictogram = 7, distanceMeters = 8000).countdownLine())
+        assertEquals("DST NOW", step.copy(pictogram = 8, distanceMeters = 10).countdownLine())
+        assertEquals("DST 300M", step.copy(pictogram = 8, distanceMeters = 300).countdownLine())
+        assertEquals("RND2<> NOW", step.copy(pictogram = 66, distanceMeters = 20).countdownLine())
+        assertEquals("UTN^V NOW", step.copy(pictogram = 6, distanceMeters = 0).countdownLine())
         for (d in listOf(0, 49, 50, 999, 1000, 12345, 99999)) {
             val line = step.copy(distanceMeters = d).countdownLine()
             assertTrue("'$line' overflows the row", line.length <= RowChars.NTORQ_LINE_2)

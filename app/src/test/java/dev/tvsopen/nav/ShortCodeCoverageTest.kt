@@ -11,20 +11,20 @@ import org.junit.Test
  * line: a truncated action token plus the arrow that points the way the
  * manoeuvre goes, fitting the 12-character row with its distance.
  *
- * Coverage was audited 2026-12-17 (rider request: short codes and arrows
- * for all directions) against [Pictograms.ALL] and the OSM turn values
- * (`left`, `slight_left`, `sharp_left`, `through`, `right`,
- * `slight_right`, `sharp_right`, `reverse`, `merge_to_left/right`,
- * `slide_left/right` — wiki.openstreetmap.org/wiki/Key:turn). Compass
- * bearings and ferries previously fell through to title parsing and
- * could render as "GO"/"STAY". This test fails if a pictogram is added
- * to the catalogue without a token here.
+ * The table is the rider's consolidated maneuver table (2026-12-17),
+ * mapped onto the TVS pictogram ids: provider phrasings (Google / OSRM
+ * `turn` modifiers / Mapbox) collapse onto the same token families the
+ * cluster can draw. Splits the pictogram set cannot express — merge or
+ * exit side, destination side, bare fork, lane use, depart — come from
+ * the title tier (`titleDirectionCode`). Documented in
+ * `docs/NAVIGATION.md`. This test fails if a pictogram is added to the
+ * catalogue without a code here.
  */
 class ShortCodeCoverageTest {
 
-    private fun line(pictogram: Int, distanceMeters: Int = 500): String =
+    private fun line(pictogram: Int, distanceMeters: Int = 500, title: String = ""): String =
         NavInstruction(
-            title = "",
+            title = title,
             street = "",
             distanceMeters = distanceMeters,
             pictogram = pictogram,
@@ -35,50 +35,50 @@ class ShortCodeCoverageTest {
     private val expected: Map<Int, String> = mapOf(
         PictogramId.TURN_LEFT to "LFT<-",
         PictogramId.SHARP_LEFT to "SHL<<",
-        PictogramId.SLIGHT_LEFT to "SLG<",
+        PictogramId.SLIGHT_LEFT to "SLL<",
         PictogramId.TURN_RIGHT to "RGT->",
         PictogramId.SHARP_RIGHT to "SHR>>",
-        PictogramId.SLIGHT_RIGHT to "SRG>",
-        PictogramId.U_TURN to "UTN",
-        PictogramId.U_TURN_LEGACY to "UTN",
-        PictogramId.CONTINUE_STRAIGHT to "STAY^",
-        PictogramId.CONTINUE_STRAIGHT_21 to "STAY^",
-        PictogramId.DESTINATION to "DEST",
+        PictogramId.SLIGHT_RIGHT to "SLR>",
+        PictogramId.U_TURN to "UTN^V",
+        PictogramId.U_TURN_LEGACY to "UTN^V",
+        PictogramId.CONTINUE_STRAIGHT to "STR^",
+        PictogramId.CONTINUE_STRAIGHT_21 to "STR^",
+        PictogramId.DESTINATION to "DST",
         PictogramId.EXIT_HIGHWAY to "EXT",
         PictogramId.EXIT_HIGHWAY_34 to "EXT",
         PictogramId.ENTER_HIGHWAY to "MRG^",
         PictogramId.ENTER_HIGHWAY_35 to "MRG^",
-        PictogramId.TAKE_NEXT_LEFT to "LFT<-",
-        PictogramId.TAKE_NEXT_RIGHT to "RGT->",
-        PictogramId.LEFT_AT_JUNCTION to "LFT<-",
-        PictogramId.RIGHT_AT_JUNCTION to "RGT->",
-        PictogramId.LEFT_AT_FORK to "LFT<-",
-        PictogramId.RIGHT_AT_FORK to "RGT->",
+        PictogramId.TAKE_NEXT_LEFT to "NXL<-",
+        PictogramId.TAKE_NEXT_RIGHT to "NXR->",
+        PictogramId.LEFT_AT_JUNCTION to "JCL<-",
+        PictogramId.RIGHT_AT_JUNCTION to "JCR->",
+        PictogramId.LEFT_AT_FORK to "FKL<",
+        PictogramId.RIGHT_AT_FORK to "FKR>",
         PictogramId.SHARP_LEFT_AT_JUNCTION to "SHL<<",
         PictogramId.SHARP_RIGHT_AT_JUNCTION to "SHR>>",
-        PictogramId.TAKE_LEFT_AT_JUNCTION to "LFT<-",
-        PictogramId.TAKE_RIGHT_AT_JUNCTION to "RGT->",
-        PictogramId.CONTINUE_LEFT to "SLG<",
-        PictogramId.LEFT_AFTER_RIGHT_CURVE to "LFT<-",
-        PictogramId.CONTINUE_RIGHT to "SRG>",
-        PictogramId.RIGHT_AFTER_LEFT_CURVE to "RGT->",
+        PictogramId.TAKE_LEFT_AT_JUNCTION to "JCL<-",
+        PictogramId.TAKE_RIGHT_AT_JUNCTION to "JCR->",
+        PictogramId.CONTINUE_LEFT to "CVL<-",
+        PictogramId.LEFT_AFTER_RIGHT_CURVE to "CVL<-",
+        PictogramId.CONTINUE_RIGHT to "CVR->",
+        PictogramId.RIGHT_AFTER_LEFT_CURVE to "CVR->",
         PictogramId.TAKE_FERRY to "FRY",
-        PictogramId.LEAVE_FERRY to "FRY",
-        PictogramId.HEAD_NORTH to "N^",
-        PictogramId.HEAD_NORTHEAST to "NE^>",
-        PictogramId.HEAD_EAST to "E>>",
-        PictogramId.HEAD_SOUTHEAST to "SEv>",
-        PictogramId.HEAD_SOUTH to "Svv",
-        PictogramId.HEAD_SOUTHWEST to "SWv<",
-        PictogramId.HEAD_WEST to "W<<",
-        PictogramId.HEAD_NORTHWEST to "NW^<",
-        PictogramId.ROUNDABOUT_EXIT_45 to "RND1O",
-        PictogramId.ROUNDABOUT_EXIT_90 to "RND2O",
-        PictogramId.ROUNDABOUT_EXIT_135 to "RND3O",
-        PictogramId.ROUNDABOUT_EXIT_180 to "RNDO",
-        PictogramId.ROUNDABOUT_EXIT_225 to "RND5O",
-        PictogramId.ROUNDABOUT_EXIT_270 to "RND6O",
-        PictogramId.ROUNDABOUT_EXIT_315 to "RND7O",
+        PictogramId.LEAVE_FERRY to "FEX",
+        PictogramId.HEAD_NORTH to "HDN^",
+        PictogramId.HEAD_NORTHEAST to "HDNE^>",
+        PictogramId.HEAD_EAST to "HDE>",
+        PictogramId.HEAD_SOUTHEAST to "HDSEV>",
+        PictogramId.HEAD_SOUTH to "HDSV",
+        PictogramId.HEAD_SOUTHWEST to "HDSW<V",
+        PictogramId.HEAD_WEST to "HDW<",
+        PictogramId.HEAD_NORTHWEST to "HDNW<^",
+        PictogramId.ROUNDABOUT_EXIT_45 to "RND1<>",
+        PictogramId.ROUNDABOUT_EXIT_90 to "RND2<>",
+        PictogramId.ROUNDABOUT_EXIT_135 to "RND3<>",
+        PictogramId.ROUNDABOUT_EXIT_180 to "RND<>",
+        PictogramId.ROUNDABOUT_EXIT_225 to "RND5<>",
+        PictogramId.ROUNDABOUT_EXIT_270 to "RND6<>",
+        PictogramId.ROUNDABOUT_EXIT_315 to "RND7<>",
     )
 
     @Test
@@ -93,6 +93,14 @@ class ShortCodeCoverageTest {
                 text.startsWith(prefix),
             )
             assertTrue("id $id line '$text' overflows the 12-char row", text.length <= RowChars.NTORQ_LINE_2)
+        }
+        // ...and at the widest in-phrase distance, 999 m.
+        for ((id, prefix) in expected) {
+            val text = line(id, distanceMeters = 999)
+            assertTrue(
+                "id $id at 999 m rendered '$text' over the row",
+                text.length <= RowChars.NTORQ_LINE_2 && text.startsWith(prefix),
+            )
         }
     }
 
@@ -119,7 +127,28 @@ class ShortCodeCoverageTest {
     fun `now forms keep the arrow`() {
         assertEquals("LFT<- NOW", line(PictogramId.TURN_LEFT, distanceMeters = 10))
         assertEquals("RGT-> NOW", line(PictogramId.TURN_RIGHT, distanceMeters = 0))
-        assertEquals("UTN NOW", line(PictogramId.U_TURN, distanceMeters = 10))
+        assertEquals("UTN^V NOW", line(PictogramId.U_TURN, distanceMeters = 10))
+        assertEquals("DST NOW", line(PictogramId.DESTINATION, distanceMeters = 10))
+        assertEquals("STR^ NOW", line(PictogramId.CONTINUE_STRAIGHT, distanceMeters = 0))
+    }
+
+    @Test
+    fun `title-tier splits the pictograms cannot express`() {
+        // Merge/exit/destination sides, bare fork, lane use: the title
+        // words carry the side the single cluster pictogram cannot.
+        assertEquals("MGL<^ 300M", line(PictogramId.CONTINUE_LEFT, 300, "Merge left"))
+        assertEquals("MGR^> 300M", line(PictogramId.CONTINUE_RIGHT, 300, "Merge right"))
+        assertEquals("EXL< 300M", line(PictogramId.EXIT_HIGHWAY, 300, "Take the exit on the left"))
+        assertEquals("EXR> 300M", line(PictogramId.EXIT_HIGHWAY, 300, "Take the exit on the right"))
+        assertEquals("EXT 300M", line(PictogramId.EXIT_HIGHWAY, 300, "Take the exit"))
+        assertEquals("DSL<- 300M", line(PictogramId.DESTINATION, 300, "Destination on the left"))
+        assertEquals("DSR-> 300M", line(PictogramId.DESTINATION, 300, "Destination on the right"))
+        assertEquals("FRK^ 300M", line(PictogramId.LEFT_AT_FORK, 300, "At the fork, continue"))
+        assertEquals("FKL< 300M", line(PictogramId.LEFT_AT_FORK, 300, "Keep left at the fork"))
+        assertEquals("LNL< 300M", line(PictogramId.CONTINUE_STRAIGHT, 300, "Use the left lane"))
+        assertEquals("LNC^ 300M", line(PictogramId.CONTINUE_STRAIGHT, 300, "Use the middle lane"))
+        assertEquals("LNR> 300M", line(PictogramId.CONTINUE_STRAIGHT, 300, "Use the right lane"))
+        assertEquals("DEP^ 300M", line(PictogramId.CONTINUE_STRAIGHT, 300, "Starting navigation"))
     }
 
     @Test

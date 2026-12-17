@@ -75,11 +75,15 @@ class LocationPermissionPolicyTest {
     fun `background is askable only after a foreground grant, from api 29`() {
         assertEquals(
             listOf(background),
-            LocationPermissionPolicy.backgroundRequest(sdkInt = 29, foregroundGranted = true, backgroundGranted = false),
+            LocationPermissionPolicy.backgroundRequest(
+                sdkInt = 29, foregroundGranted = true, backgroundGranted = false,
+            ),
         )
         assertEquals(
             listOf(background),
-            LocationPermissionPolicy.backgroundRequest(sdkInt = 34, foregroundGranted = true, backgroundGranted = false),
+            LocationPermissionPolicy.backgroundRequest(
+                sdkInt = 34, foregroundGranted = true, backgroundGranted = false,
+            ),
         )
     }
 
@@ -89,11 +93,15 @@ class LocationPermissionPolicyTest {
         // burn the one-shot dialog on a grant the feature cannot use.
         assertEquals(
             emptyList<String>(),
-            LocationPermissionPolicy.backgroundRequest(sdkInt = 34, foregroundGranted = false, backgroundGranted = false),
+            LocationPermissionPolicy.backgroundRequest(
+                sdkInt = 34, foregroundGranted = false, backgroundGranted = false,
+            ),
         )
         assertEquals(
             emptyList<String>(),
-            LocationPermissionPolicy.backgroundRequest(sdkInt = 29, foregroundGranted = false, backgroundGranted = false),
+            LocationPermissionPolicy.backgroundRequest(
+                sdkInt = 29, foregroundGranted = false, backgroundGranted = false,
+            ),
         )
         // Already granted: nothing to ask.
         assertEquals(
@@ -103,7 +111,9 @@ class LocationPermissionPolicyTest {
         // Pre-Q: foreground implies background.
         assertEquals(
             emptyList<String>(),
-            LocationPermissionPolicy.backgroundRequest(sdkInt = 28, foregroundGranted = true, backgroundGranted = false),
+            LocationPermissionPolicy.backgroundRequest(
+                sdkInt = 28, foregroundGranted = true, backgroundGranted = false,
+            ),
         )
     }
 

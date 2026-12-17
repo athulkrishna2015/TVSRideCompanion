@@ -14,6 +14,66 @@ private const val METRES_PER_KM = 1000
 private const val TEN_KM_M = 10 * METRES_PER_KM
 
 /**
+ * Pictogram id -> (token, arrow) for the cluster text line. The full
+ * table (every id in `Pictograms.ALL`, provider phrasings mapped onto
+ * the same families) is documented in `docs/NAVIGATION.md` and pinned
+ * by `ShortCodeCoverageTest`. Arrows always correspond to the token:
+ * sharp doubles, slight singles, roundabouts share `<>` (the exit
+ * number is in the token; exit-angle direction varies by country).
+ * Deviation from the provider table: id 68 (180°) stays bare `RND`
+ * because it is also the bare-roundabout id the resolver emits —
+ * claiming "exit 4" for a plain "roundabout ahead" would mislead.
+ */
+private val PICTOGRAM_CODES: Map<Int, Pair<String, String>> = mapOf(
+    PictogramId.TURN_LEFT to ("LFT" to "<-"),
+    PictogramId.SHARP_LEFT to ("SHL" to "<<"),
+    PictogramId.SLIGHT_LEFT to ("SLL" to "<"),
+    PictogramId.TURN_RIGHT to ("RGT" to "->"),
+    PictogramId.SHARP_RIGHT to ("SHR" to ">>"),
+    PictogramId.SLIGHT_RIGHT to ("SLR" to ">"),
+    PictogramId.U_TURN to ("UTN" to "^V"),
+    PictogramId.U_TURN_LEGACY to ("UTN" to "^V"),
+    PictogramId.CONTINUE_STRAIGHT to ("STR" to "^"),
+    PictogramId.CONTINUE_STRAIGHT_21 to ("STR" to "^"),
+    PictogramId.DESTINATION to ("DST" to ""),
+    PictogramId.EXIT_HIGHWAY to ("EXT" to ""),
+    PictogramId.EXIT_HIGHWAY_34 to ("EXT" to ""),
+    PictogramId.ENTER_HIGHWAY to ("MRG" to "^"),
+    PictogramId.ENTER_HIGHWAY_35 to ("MRG" to "^"),
+    PictogramId.TAKE_NEXT_LEFT to ("NXL" to "<-"),
+    PictogramId.TAKE_NEXT_RIGHT to ("NXR" to "->"),
+    PictogramId.LEFT_AT_JUNCTION to ("JCL" to "<-"),
+    PictogramId.RIGHT_AT_JUNCTION to ("JCR" to "->"),
+    PictogramId.LEFT_AT_FORK to ("FKL" to "<"),
+    PictogramId.RIGHT_AT_FORK to ("FKR" to ">"),
+    PictogramId.SHARP_LEFT_AT_JUNCTION to ("SHL" to "<<"),
+    PictogramId.SHARP_RIGHT_AT_JUNCTION to ("SHR" to ">>"),
+    PictogramId.TAKE_LEFT_AT_JUNCTION to ("JCL" to "<-"),
+    PictogramId.TAKE_RIGHT_AT_JUNCTION to ("JCR" to "->"),
+    PictogramId.CONTINUE_LEFT to ("CVL" to "<-"),
+    PictogramId.LEFT_AFTER_RIGHT_CURVE to ("CVL" to "<-"),
+    PictogramId.CONTINUE_RIGHT to ("CVR" to "->"),
+    PictogramId.RIGHT_AFTER_LEFT_CURVE to ("CVR" to "->"),
+    PictogramId.TAKE_FERRY to ("FRY" to ""),
+    PictogramId.LEAVE_FERRY to ("FEX" to ""),
+    PictogramId.HEAD_NORTH to ("HDN" to "^"),
+    PictogramId.HEAD_NORTHEAST to ("HDNE" to "^>"),
+    PictogramId.HEAD_EAST to ("HDE" to ">"),
+    PictogramId.HEAD_SOUTHEAST to ("HDSE" to "V>"),
+    PictogramId.HEAD_SOUTH to ("HDS" to "V"),
+    PictogramId.HEAD_SOUTHWEST to ("HDSW" to "<V"),
+    PictogramId.HEAD_WEST to ("HDW" to "<"),
+    PictogramId.HEAD_NORTHWEST to ("HDNW" to "<^"),
+    PictogramId.ROUNDABOUT_EXIT_45 to ("RND1" to "<>"),
+    PictogramId.ROUNDABOUT_EXIT_90 to ("RND2" to "<>"),
+    PictogramId.ROUNDABOUT_EXIT_135 to ("RND3" to "<>"),
+    PictogramId.ROUNDABOUT_EXIT_180 to ("RND" to "<>"),
+    PictogramId.ROUNDABOUT_EXIT_225 to ("RND5" to "<>"),
+    PictogramId.ROUNDABOUT_EXIT_270 to ("RND6" to "<>"),
+    PictogramId.ROUNDABOUT_EXIT_315 to ("RND7" to "<>"),
+)
+
+/**
  * One turn-by-turn instruction, normalised across map providers.
  */
 data class NavInstruction(
@@ -64,17 +124,18 @@ data class NavInstruction(
      * The free-text line in the rider's requested phrasing: truncated
      * action word, the arrow that points the way the turn goes, and the
      * countdown distance — `LFT<- 500M`, `RGT-> 200M`, `SHL<< 80M`,
-     * `STAY^ 800M`, `LFT<- NOW` inside 50 m; `ARRIVED` at the end.
+     * `STR^ 800M`, `LFT<- NOW` inside 50 m; `DST NOW` at the destination.
      * Rebuilt from the live distance on every send, so it needs no
      * rolling window and the tail is never clipped: the longest braced
      * form fits the 12-character line by construction (`LFT<- 1200M`).
      * Distances are plain metres below 10 km — a decimal point would be
      * folded to a space by the wire sanitiser (`1.2K` → `1 2K`).
      *
-     * The arrow is [NavShortCodes.asciiArrow] for the resolved pictogram,
-     * so sharp turns double it (`SHL<<`) and slight turns single it
-     * (`SLG<`); it always corresponds to the action word beside it, never
-     * a generic glyph. `UTN` carries no arrow — the token is the shape.
+     * The (token, arrow) pair comes from [directionCode] — the pictogram
+     * table in `docs/NAVIGATION.md`, with title-tier overrides for the
+     * splits the pictogram set cannot express. Sharp turns double the
+     * arrow (`SHL<<`), slight turns single it (`SLL<`); it always
+     * corresponds to the action word beside it, never a generic glyph.
      *
      * The cluster firmware already renders the distance-to-turn integer
      * above this line from the control frame (seen on the console,
@@ -84,75 +145,63 @@ data class NavInstruction(
      * street name owns the line and scrolls.
      */
     fun countdownLine(maxChars: Int = RowChars.NTORQ): String {
-        val action = actionToken()
+        val (token, arrow) = directionCode()
         val d = distanceMeters
-        val arrow = if (action == "UTN") "" else NavShortCodes.asciiArrow(pictogram)
-        val core = action + arrow
+        val core = token + arrow
         val text = when {
             // -1 is NavParsing's "unknown distance" sentinel; the bridge
             // waits for a real distance, but never invent one here either.
-            d < 0 -> action
-            action == "DEST" -> if (d < NOW_DISTANCE_M) "ARRIVED" else "DEST ${countdownDistance(d)}"
-            action == "STAY" -> if (d < NOW_DISTANCE_M) "STRAIGHT" else "$core ${countdownDistance(d)}"
+            d < 0 -> token
             d < NOW_DISTANCE_M -> "$core NOW"
             else -> "$core ${countdownDistance(d)}"
         }
-        // Widest braced form ("SHL<< 12000M"-class) can still overrun a
-        // narrow row: the action+arrow core is the part that must
-        // survive, so the distance gives way before truncating the core.
+        // Widest braced form ("HDNE^> 1200M"-class) can still overrun a
+        // narrow row: the token+arrow core must survive, so the distance
+        // gives way before truncating the core.
         if (text.length <= maxChars) return text
-        val coreOnly = when {
-            d < 0 -> action
-            action == "DEST" && d >= NOW_DISTANCE_M -> "DEST"
-            action == "STAY" && d >= NOW_DISTANCE_M -> core
-            d < NOW_DISTANCE_M -> "$core NOW"
-            else -> core
-        }
+        val coreOnly = if (d in 0 until NOW_DISTANCE_M) "$core NOW" else core
         return if (coreOnly.length <= maxChars) coreOnly else coreOnly.take(maxChars)
     }
 
-    /** Short action word (`LFT`, `RGT`, `UTN`, `RND2`, `STAY`, `DEST`); pictogram first. */
-    fun actionToken(): String = pictogram?.let { pictogramAction(it) } ?: titleAction()
-
-    private fun pictogramAction(pic: Int): String? = when (pic) {
-        PictogramId.TURN_LEFT, PictogramId.TAKE_NEXT_LEFT, PictogramId.LEFT_AT_JUNCTION,
-        PictogramId.LEFT_AT_FORK, PictogramId.TAKE_LEFT_AT_JUNCTION,
-        PictogramId.LEFT_AFTER_RIGHT_CURVE -> "LFT"
-        PictogramId.SHARP_LEFT, PictogramId.SHARP_LEFT_AT_JUNCTION -> "SHL"
-        PictogramId.SLIGHT_LEFT, PictogramId.CONTINUE_LEFT -> "SLG"
-        PictogramId.TURN_RIGHT, PictogramId.TAKE_NEXT_RIGHT, PictogramId.RIGHT_AT_JUNCTION,
-        PictogramId.RIGHT_AT_FORK, PictogramId.TAKE_RIGHT_AT_JUNCTION,
-        PictogramId.RIGHT_AFTER_LEFT_CURVE -> "RGT"
-        PictogramId.SHARP_RIGHT, PictogramId.SHARP_RIGHT_AT_JUNCTION -> "SHR"
-        PictogramId.SLIGHT_RIGHT, PictogramId.CONTINUE_RIGHT -> "SRG"
-        PictogramId.U_TURN, PictogramId.U_TURN_LEGACY -> "UTN"
-        PictogramId.CONTINUE_STRAIGHT, PictogramId.CONTINUE_STRAIGHT_21 -> "STAY"
-        PictogramId.DESTINATION -> "DEST"
-        PictogramId.EXIT_HIGHWAY, PictogramId.EXIT_HIGHWAY_34 -> "EXT"
-        PictogramId.ENTER_HIGHWAY, PictogramId.ENTER_HIGHWAY_35 -> "MRG"
-        PictogramId.HEAD_NORTH -> "N"
-        PictogramId.HEAD_NORTHEAST -> "NE"
-        PictogramId.HEAD_EAST -> "E"
-        PictogramId.HEAD_SOUTHEAST -> "SE"
-        PictogramId.HEAD_SOUTH -> "S"
-        PictogramId.HEAD_SOUTHWEST -> "SW"
-        PictogramId.HEAD_WEST -> "W"
-        PictogramId.HEAD_NORTHWEST -> "NW"
-        PictogramId.TAKE_FERRY, PictogramId.LEAVE_FERRY -> "FRY"
-        else -> roundaboutAction(pic) // null only for ids outside the catalogue
+    /**
+     * The (token, arrow) pair for this manoeuvre. Title-tier overrides
+     * first (merge/exit/destination sides, bare fork, lane use — the
+     * pictogram set has no ids for those splits), then the pictogram
+     * table ([PICTOGRAM_CODES]), then the title words. A resolved
+     * straight whose title is a departure ("Starting navigation…")
+     * reads as DEP^ instead of STR^.
+     */
+    fun directionCode(): Pair<String, String> {
+        titleDirectionCode()?.let { return it }
+        val coded = pictogram?.let { PICTOGRAM_CODES[it] }
+        if (coded?.first == "STR" && titleAction() == "GO") return "DEP" to "^"
+        return coded ?: (titleAction() to NavShortCodes.asciiArrow(pictogram))
     }
 
-    private fun roundaboutAction(pic: Int): String? = when (pic) {
-        PictogramId.ROUNDABOUT_EXIT_45 -> "RND1"
-        PictogramId.ROUNDABOUT_EXIT_90 -> "RND2"
-        PictogramId.ROUNDABOUT_EXIT_135 -> "RND3"
-        // 180° is also the bare-roundabout id upstream, so no number: claiming
-        // "exit 4" for a plain "roundabout ahead" would mislead.
-        PictogramId.ROUNDABOUT_EXIT_180 -> "RND"
-        PictogramId.ROUNDABOUT_EXIT_225 -> "RND5"
-        PictogramId.ROUNDABOUT_EXIT_270 -> "RND6"
-        PictogramId.ROUNDABOUT_EXIT_315 -> "RND7"
-        else -> null
+    /** Short action word (`LFT`, `RGT`, `UTN`, `RND2`, `STR`, `DST`). */
+    fun actionToken(): String = directionCode().first
+
+    /**
+     * Splits the TVS pictogram set cannot express, from the title words:
+     * which side a merge/exit/destination is on, a fork with no side,
+     * and lane-use instructions. Each phrase is narrow enough (requires
+     * its keyword pair) not to misfire on ordinary turn titles.
+     */
+    private fun titleDirectionCode(): Pair<String, String>? {
+        val t = title.lowercase()
+        return when {
+            "destination" in t && "left" in t -> "DSL" to "<-"
+            "destination" in t && "right" in t -> "DSR" to "->"
+            "merge" in t && "left" in t -> "MGL" to "<^"
+            "merge" in t && "right" in t -> "MGR" to "^>"
+            "exit on" in t && "left" in t -> "EXL" to "<"
+            "exit on" in t && "right" in t -> "EXR" to ">"
+            "fork" in t && "left" !in t && "right" !in t -> "FRK" to "^"
+            "lane" in t && "left" in t -> "LNL" to "<"
+            "lane" in t && "right" in t -> "LNR" to ">"
+            "lane" in t && ("center" in t || "centre" in t || "middle" in t) -> "LNC" to "^"
+            else -> null
+        }
     }
 
     private fun titleAction(): String {
@@ -160,8 +209,8 @@ data class NavInstruction(
             .filter { it.isLetterOrDigit() || it == '-' }
             .uppercase()
         return when (token) {
-            "CONTINUE", "STRAIGHT", "HEAD" -> "STAY"
-            "ARRIVE", "ARRIVED", "ARRIVAL", "DESTINATION", "DEST" -> "DEST"
+            "CONTINUE", "STRAIGHT", "HEAD" -> "STR"
+            "ARRIVE", "ARRIVED", "ARRIVAL", "DESTINATION", "DEST" -> "DST"
             "START", "STARTING", "NAVIGATION" -> "GO"
             else -> if (token.any { it.isLetter() }) token.take(MAX_ACTION_TOKEN_CHARS) else "GO"
         }

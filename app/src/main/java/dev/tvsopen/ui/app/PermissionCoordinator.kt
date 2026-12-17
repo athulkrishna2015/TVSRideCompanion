@@ -42,6 +42,9 @@ internal object BlePermissions {
  * @param onBlePermanentlyDenied Bluetooth was denied with "never ask again";
  *   the UI shows the path to system settings.
  */
+// One entry point per permission group (BLE, first-run batch, caller ID,
+// location) by design — this class is the activity's permission hub.
+@Suppress("TooManyFunctions")
 internal class PermissionCoordinator(
     private val activity: ComponentActivity,
     private val execute: (PendingOp) -> Unit,
@@ -53,6 +56,24 @@ internal class PermissionCoordinator(
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             onResult(it)
         }
+
+    /**
+     * True when a Bluetooth-gating permission was denied with "never ask
+     * again". Fine location only gates Bluetooth pre-S (see
+     * LocationPermissionPolicy.locationBlocksBle): on S+ an Approximate
+     * choice — coarse granted, fine denied — is a navigation limitation,
+     * not a Bluetooth denial, and must not send the rider to Settings
+     * over a working link.
+     */
+    private fun blePermanentlyDenied(denied: Set<String>): Boolean {
+        val bleDenied = denied.filter {
+            it == Manifest.permission.BLUETOOTH_CONNECT ||
+                it == Manifest.permission.BLUETOOTH_SCAN ||
+                (it == Manifest.permission.ACCESS_FINE_LOCATION &&
+                    LocationPermissionPolicy.locationBlocksBle(Build.VERSION.SDK_INT))
+        }
+        return bleDenied.any { !activity.shouldShowRequestPermissionRationale(it) }
+    }
 
     private fun onResult(granted: Map<String, Boolean>) {
         // Whatever was granted or refused, the first-run set is now answered.
@@ -70,18 +91,7 @@ internal class PermissionCoordinator(
         // Permanently denied BLE ("never ask again") can never be
         // re-asked: show the path to system settings instead of a
         // silent dead-end on every Connect tap.
-        // Fine location only gates Bluetooth pre-S (see
-        // LocationPermissionPolicy.locationBlocksBle): on S+ an
-        // Approximate choice — coarse granted, fine denied — is a
-        // navigation limitation, not a Bluetooth denial, and must not
-        // send the rider to Settings over a working link.
-        val bleDenied = denied.filter {
-            it == Manifest.permission.BLUETOOTH_CONNECT ||
-                it == Manifest.permission.BLUETOOTH_SCAN ||
-                (it == Manifest.permission.ACCESS_FINE_LOCATION &&
-                    LocationPermissionPolicy.locationBlocksBle(Build.VERSION.SDK_INT))
-        }
-        if (bleDenied.any { !activity.shouldShowRequestPermissionRationale(it) }) {
+        if (blePermanentlyDenied(denied.toSet())) {
             onBlePermanentlyDenied()
         }
 

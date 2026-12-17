@@ -48,7 +48,7 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
         var denied: SecurityException? = null
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             runCatching {
-                val manager = lm ?: throw IllegalStateException("no LocationManager")
+                val manager = lm ?: error("no LocationManager")
                 manager.requestLocationUpdates(provider, FIX_INTERVAL_MS, 1f, l)
                 registered = true
             }.onFailure { if (it is SecurityException) denied = it }
@@ -56,7 +56,7 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
         listener = l
         if (!registered) {
             denied?.let { throw it }
-            throw IllegalStateException("no location provider available")
+            error("no location provider available")
         }
     }
 
