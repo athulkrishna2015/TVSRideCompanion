@@ -27,7 +27,7 @@ The release adds every commit since the previous release on its own.
 
 ## v4.1.10 — 2026-12-17 (versionCode 61)
 
-Arrows+distance phrase under 1km, scrolling street, auto-resume and location permissions, plus 9 more changes.
+Improves navigation mirroring and reconnect reliability, tightens location access handling, and matches official caller-ID frames.
 
 - Fixed: **nav:** Arrows+distance phrase under 1km, scrolling street, auto-resume and location permissions
 - Fixed: **nav:** Adopt consolidated maneuver short-code table; detekt cleanups
@@ -35,7 +35,7 @@ Arrows+distance phrase under 1km, scrolling street, auto-resume and location per
 - Fixed: **test:** Fix expected Jupiter frame width, SVC street window, departure guard, timestamp
 - Fixed: **transport:** Match official caller ID frames
 - Fixed: **transport:** Simplify caller repeat loop
-- Internal: 4 changes (test); the release notes list them all.
+- Internal: 4 test-only changes; the release notes list them all.
 
 ## v4.1.9 — 2026-12-17 (versionCode 60)
 
