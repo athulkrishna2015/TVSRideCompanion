@@ -251,16 +251,12 @@ private fun parseRouteObject(route: JSONObject): RouteData {
             // The mapper has no exit ordinal (its roundabout branch is
             // the generic 180-degree fallback); apply OSRM's exit here,
             // where the maneuver object is in hand.
+            val roadSuffix = if (name.isNotBlank()) " onto $name" else ""
             val roundaboutExit = (type == "roundabout" || type == "rotary") &&
                 exit in 1..ROUNDABOUT_EXIT_PICTOGRAMS.size
             val (pictogram, instruction) = if (roundaboutExit) {
-                val road = name.takeIf { it.isNotBlank() }
-                val text = if (road != null) {
-                    "At the roundabout, take exit $exit onto $road"
-                } else {
-                    "At the roundabout, take exit $exit"
-                }
-                ROUNDABOUT_EXIT_PICTOGRAMS[exit - 1] to text
+                ROUNDABOUT_EXIT_PICTOGRAMS[exit - 1] to
+                    "At the roundabout, take exit $exit$roadSuffix"
             } else {
                 maneuverPictogramAndText(type, modifier, name)
             }
