@@ -510,7 +510,7 @@ class PacketBuilderPinTest {
     @Test
     fun `caller info with a name matches official app by sending name only`() {
         assertArrayEquals(
-            hex("5B 43 41 61 72 61 76 00*13 FF"),
+            hex("5B 43 41 61 72 61 76 00*12 FF"),
             PacketBuilder.callerInfo("+919876543210", "Aarav"),
         )
     }
