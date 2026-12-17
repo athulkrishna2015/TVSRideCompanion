@@ -130,38 +130,28 @@ fun distanceM(a: LatLon, b: LatLon): Double {
     return 2 * r * atan2(sqrt(h), sqrt(1 - h))
 }
 
+/** OSRM roundabout exit ordinal (1-based) to cluster pictogram id. */
+private val ROUNDABOUT_EXIT_PICTOGRAMS = listOf(
+    PictogramId.ROUNDABOUT_EXIT_45,
+    PictogramId.ROUNDABOUT_EXIT_90,
+    PictogramId.ROUNDABOUT_EXIT_135,
+    PictogramId.ROUNDABOUT_EXIT_180,
+    PictogramId.ROUNDABOUT_EXIT_225,
+    PictogramId.ROUNDABOUT_EXIT_270,
+    PictogramId.ROUNDABOUT_EXIT_315,
+)
+
 /**
  * Map an OSRM maneuver (type + modifier) to a cluster pictogram id and a
  * spoken-style instruction. Ids follow Pictograms.ALL (official table).
  */
-fun maneuverPictogramAndText(
-    type: String,
-    modifier: String,
-    name: String,
-    exit: Int = 0,
-): Pair<Int, String> {
+fun maneuverPictogramAndText(type: String, modifier: String, name: String): Pair<Int, String> {
     val road = name.takeIf { it.isNotBlank() }
     fun onto(prefix: String) = if (road != null) "$prefix onto $road" else prefix
     return when (type) {
         "depart" -> PictogramId.CONTINUE_STRAIGHT to (if (road != null) "Head on $road" else "Head out")
         "arrive" -> PictogramId.DESTINATION to "Arrive at destination"
-        "roundabout", "rotary" -> {
-            // OSRM reports the exit ordinal; dropping it sent exit-4
-            // (180) for every roundabout. Unknown exit keeps 180.
-            val pic = when (exit) {
-                1 -> PictogramId.ROUNDABOUT_EXIT_45
-                2 -> PictogramId.ROUNDABOUT_EXIT_90
-                3 -> PictogramId.ROUNDABOUT_EXIT_135
-                4 -> PictogramId.ROUNDABOUT_EXIT_180
-                5 -> PictogramId.ROUNDABOUT_EXIT_225
-                6 -> PictogramId.ROUNDABOUT_EXIT_270
-                7 -> PictogramId.ROUNDABOUT_EXIT_315
-                else -> PictogramId.ROUNDABOUT_EXIT_180
-            }
-            val text = if (exit > 0) onto("At the roundabout, take exit $exit")
-                else onto("At the roundabout, take the exit")
-            pic to text
-        }
+        "roundabout", "rotary" -> PictogramId.ROUNDABOUT_EXIT_180 to onto("At the roundabout, take the exit")
         "merge" -> when (modifier) {
             "slight left", "left" -> PictogramId.CONTINUE_LEFT to onto("Merge left")
             "slight right", "right" -> PictogramId.CONTINUE_RIGHT to onto("Merge right")
@@ -258,7 +248,22 @@ private fun parseRouteObject(route: JSONObject): RouteData {
             val name = step.optString("name", "")
             val dist = step.optDouble("distance", 0.0)
             val exit = maneuver?.optInt("exit", 0) ?: 0
-            val (pictogram, instruction) = maneuverPictogramAndText(type, modifier, name, exit)
+            // The mapper has no exit ordinal (its roundabout branch is
+            // the generic 180-degree fallback); apply OSRM's exit here,
+            // where the maneuver object is in hand.
+            val roundaboutExit = (type == "roundabout" || type == "rotary") &&
+                exit in 1..ROUNDABOUT_EXIT_PICTOGRAMS.size
+            val (pictogram, instruction) = if (roundaboutExit) {
+                val road = name.takeIf { it.isNotBlank() }
+                val text = if (road != null) {
+                    "At the roundabout, take exit $exit onto $road"
+                } else {
+                    "At the roundabout, take exit $exit"
+                }
+                ROUNDABOUT_EXIT_PICTOGRAMS[exit - 1] to text
+            } else {
+                maneuverPictogramAndText(type, modifier, name)
+            }
             steps.add(RouteStep(along, dist, name, pictogram, instruction))
             along += dist
         }

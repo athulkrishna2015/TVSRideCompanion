@@ -18,15 +18,6 @@ class InAppNavTest {
         assertEquals(7, maneuverPictogramAndText("depart", "straight", "Example Rd").first)
         assertEquals(8, maneuverPictogramAndText("arrive", "", "").first)
         assertEquals(68, maneuverPictogramAndText("roundabout", "right", "").first)
-        // OSRM's exit ordinal must reach the pictogram and the wording;
-        // every roundabout used to render as the 180-degree exit.
-        assertEquals(65, maneuverPictogramAndText("roundabout", "right", "", 1).first)
-        assertEquals(
-            66 to "At the roundabout, take exit 2",
-            maneuverPictogramAndText("roundabout", "right", "", 2),
-        )
-        assertEquals(67, maneuverPictogramAndText("rotary", "left", "", 3).first)
-        assertEquals(71, maneuverPictogramAndText("roundabout", "left", "NH 66", 7).first)
         assertEquals(15, maneuverPictogramAndText("fork", "left", "").first)
         assertEquals(16, maneuverPictogramAndText("fork", "right", "").first)
         assertEquals(7, maneuverPictogramAndText("continue", "straight", "").first)
@@ -170,6 +161,26 @@ class InAppNavTest {
         assertEquals(3, route.steps[1].pictogram)
         assertEquals("Second St", route.steps[1].name)
         assertTrue(route.cumulativeM[1] > 1000)
+    }
+
+    @Test
+    fun `osrm roundabout exit ordinal reaches pictogram and wording`() {
+        // Every roundabout used to render as the 180-degree exit because
+        // the parser dropped maneuver.exit.
+        val json = """
+        {"code":"Ok","routes":[{
+          "distance":2226.0,"duration":600.0,
+          "geometry":{"type":"LineString","coordinates":[[75.0,11.0],[75.01,11.0],[75.01,11.01]]},
+          "legs":[{"distance":2226.0,"duration":600.0,"steps":[
+            {"distance":1113.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
+            {"distance":1113.0,"name":"NH 66","maneuver":{"type":"roundabout","modifier":"right","exit":2}},
+            {"distance":0.0,"name":"NH 66","maneuver":{"type":"arrive","modifier":""}}
+          ]}]
+        }]}
+        """.trimIndent()
+        val route = parseRouteJson(json)
+        assertEquals(66, route.steps[1].pictogram)
+        assertEquals("At the roundabout, take exit 2 onto NH 66", route.steps[1].instruction)
     }
 
     @Test

@@ -101,7 +101,7 @@ internal object ArrowGridClassifier {
             (tail.sumOf { it.first }.toDouble() / tail.size)
         val dy = (head.sumOf { it.second }.toDouble() / head.size) -
             (tail.sumOf { it.second }.toDouble() / tail.size)
-        val angleDeg = kotlin.math.atan2(dx, -dy) * 180.0 / kotlin.math.PI
+        val angleDeg = kotlin.math.atan2(dx, -dy) / kotlin.math.PI * HALF_TURN_DEG
         val magnitude = kotlin.math.abs(angleDeg)
         return when {
             magnitude <= STRAIGHT_MAX_DEG -> Pictograms.STRAIGHT
@@ -115,6 +115,7 @@ internal object ArrowGridClassifier {
         }
     }
 
+    private const val HALF_TURN_DEG = 180.0
     private const val STRAIGHT_MAX_DEG = 25.0
     private const val SLIGHT_MAX_DEG = 65.0
     private const val TURN_MAX_DEG = 115.0
