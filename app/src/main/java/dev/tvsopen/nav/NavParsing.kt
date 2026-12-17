@@ -141,12 +141,27 @@ object NavParsing {
         // Having found the distance in the title, do not then display the title
         // as the maneuver: "550 m" is not an instruction.
         val maneuver = title.trim().takeUnless { isDistanceOnly(it) }.orEmpty()
+        // Total remaining rides in a trip-metrics field (Google Maps puts
+        // `9 min · 4.8 km · 12:40 PM ETA` in the sub-text, captured live
+        // 2026-12-17; the TVS provider puts the same shape in `text`). The
+        // distance token there is the trip total, never the turn distance.
+        // No metrics field means 0: the builder reuses the turn distance
+        // rather than inheriting an earlier route's total.
+        var remaining = 0
+        for (field in listOf(subText, text, bigText)) {
+            if (field.isBlank() || !isTripMetrics(field)) continue
+            val d = extractDistance(field)
+            if (d >= 0) {
+                remaining = d
+                break
+            }
+        }
         return ParsedNav(
             maneuver = maneuver,
             street = street,
             distanceMeters = distance,
             etaMinutes = extractEtaMinutesAt(nowMinutes, subText, bigText, text, title),
-            remainingMeters = extractRemaining(subText, text, bigText),
+            remainingMeters = remaining,
             // Tier 2 resolution: the cluster icon table is closed, so fall back
             // to the words when the provider gives us no usable icon.
             // Prefer the maneuver: an arrival-clock sub-text must not override
@@ -169,24 +184,6 @@ object NavParsing {
             }
         }
         return -1
-    }
-
-    /**
-     * Total remaining from a trip-metrics field: Google Maps puts
-     * `9 min · 4.8 km · 12:40 PM ETA` in the sub-text (captured live
-     * 2026-12-17), the TVS provider puts the same shape in `text`. The
-     * distance token inside a trip-metrics field is the trip total, never
-     * the turn distance — that one is searched for separately in [parse].
-     * Returns 0 when no field carries metrics, so the builder reuses the
-     * turn distance instead of any stale total from an earlier route.
-     */
-    fun extractRemaining(vararg texts: String?): Int {
-        for (t in texts) {
-            if (t.isNullOrBlank() || !isTripMetrics(t)) continue
-            val d = extractDistance(t)
-            if (d >= 0) return d
-        }
-        return 0
     }
 
     /**
