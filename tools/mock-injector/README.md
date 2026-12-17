@@ -89,6 +89,20 @@ Verify with `adb shell dumpsys location`: the gps line should show
   files; the files are byte-identical on device, md5-verified). It
   worked on the tablet against Google Maps (2026-12-13), so this is a
   device/DocumentsUI-specific failure, not a format problem.
+- **Tablet (SM-T220, Android 14 / OneUI): mock works, with two conditions**
+  (2026-12-17, v4.1.8 smoke test). With `mock_location_app` still set to
+  `su.mya.mocklock`, the shell injector's test provider was removed ~1 s
+  after fix #1 once a location client started — fix #2 then fails with
+  "gps provider is not a test provider". Setting
+  `mock_location_app=com.android.shell` **and** starting the injector only
+  after Google Maps was already navigating kept the override for a
+  sustained replay: Maps' bearing and speed followed the fixes and the
+  mirrored turn countdown reached the cluster (2500 m → 2100 m). Restore
+  `mock_location_app` to its previous value afterwards. Screen-off on this
+  tablet did **not** stop Maps notifications: across 45 s dark, fresh
+  "nav step mirrored" events kept arriving in our listener and the
+  countdown kept decreasing — the lockscreen behaviour reported on the
+  phone (RMX3312) did not reproduce here.
 
 ## Byte 14 of the nav control frame (round-2 finding)
 
