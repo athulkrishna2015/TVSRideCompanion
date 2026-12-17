@@ -73,6 +73,20 @@ private val PICTOGRAM_CODES: Map<Int, Pair<String, String>> = mapOf(
     PictogramId.ROUNDABOUT_EXIT_315 to ("RND7" to "<>"),
 )
 
+private val TITLE_DIRECTION_OVERRIDES: List<Pair<Regex, Pair<String, String>>> = listOf(
+    Regex("destination.*left|left.*destination", RegexOption.IGNORE_CASE) to ("DSL" to "<-"),
+    Regex("destination.*right|right.*destination", RegexOption.IGNORE_CASE) to ("DSR" to "->"),
+    Regex("merge.*left", RegexOption.IGNORE_CASE) to ("MGL" to "<^"),
+    Regex("merge.*right", RegexOption.IGNORE_CASE) to ("MGR" to "^>"),
+    Regex("exit\\s+on.*left", RegexOption.IGNORE_CASE) to ("EXL" to "<"),
+    Regex("exit\\s+on.*right", RegexOption.IGNORE_CASE) to ("EXR" to ">"),
+    Regex("^(?!.*(?:left|right)).*\\bfork\\b", RegexOption.IGNORE_CASE) to ("FRK" to "^"),
+    Regex("lane.*left|left.*lane", RegexOption.IGNORE_CASE) to ("LNL" to "<"),
+    Regex("lane.*right|right.*lane", RegexOption.IGNORE_CASE) to ("LNR" to ">"),
+    Regex("lane.*(?:center|centre|middle)|(?:center|centre|middle).*lane", RegexOption.IGNORE_CASE) to
+        ("LNC" to "^"),
+)
+
 /**
  * One turn-by-turn instruction, normalised across map providers.
  */
@@ -172,10 +186,14 @@ data class NavInstruction(
      * reads as DEP^ instead of STR^.
      */
     fun directionCode(): Pair<String, String> {
-        titleDirectionCode()?.let { return it }
+        val fromTitle = titleDirectionCode()
         val coded = pictogram?.let { PICTOGRAM_CODES[it] }
-        if (coded?.first == "STR" && titleAction() == "GO") return "DEP" to "^"
-        return coded ?: (titleAction() to NavShortCodes.asciiArrow(pictogram))
+        return when {
+            fromTitle != null -> fromTitle
+            coded?.first == "STR" && titleAction() == "GO" -> "DEP" to "^"
+            coded != null -> coded
+            else -> titleAction() to NavShortCodes.asciiArrow(pictogram)
+        }
     }
 
     /** Short action word (`LFT`, `RGT`, `UTN`, `RND2`, `STR`, `DST`). */
@@ -184,24 +202,12 @@ data class NavInstruction(
     /**
      * Splits the TVS pictogram set cannot express, from the title words:
      * which side a merge/exit/destination is on, a fork with no side,
-     * and lane-use instructions. Each phrase is narrow enough (requires
-     * its keyword pair) not to misfire on ordinary turn titles.
+     * and lane-use instructions. Each rule is a top-level regex matched in
+     * order so the check stays table-driven instead of a long branch chain.
      */
     private fun titleDirectionCode(): Pair<String, String>? {
-        val t = title.lowercase()
-        return when {
-            "destination" in t && "left" in t -> "DSL" to "<-"
-            "destination" in t && "right" in t -> "DSR" to "->"
-            "merge" in t && "left" in t -> "MGL" to "<^"
-            "merge" in t && "right" in t -> "MGR" to "^>"
-            "exit on" in t && "left" in t -> "EXL" to "<"
-            "exit on" in t && "right" in t -> "EXR" to ">"
-            "fork" in t && "left" !in t && "right" !in t -> "FRK" to "^"
-            "lane" in t && "left" in t -> "LNL" to "<"
-            "lane" in t && "right" in t -> "LNR" to ">"
-            "lane" in t && ("center" in t || "centre" in t || "middle" in t) -> "LNC" to "^"
-            else -> null
-        }
+        val t = title
+        return TITLE_DIRECTION_OVERRIDES.firstOrNull { (re, _) -> re.containsMatchIn(t) }?.second
     }
 
     private fun titleAction(): String {

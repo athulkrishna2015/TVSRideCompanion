@@ -52,13 +52,8 @@ class MainActivity : AppCompatActivity() {
 
     private val service by lazy { RideServiceClient(this) }
 
-    /**
-     * Location asks from the map screen's status chip: precise foreground
-     * re-ask, or the background ask (dialog on API 29, Settings on 30+).
-     */
-    internal fun requestLocationPermissions(background: Boolean) {
-        if (background) permissions.requestBackgroundLocation() else permissions.requestLocation()
-    }
+    /** Exposed for [MapNavScreen]'s status chip so the activity keeps one location gateway. */
+    internal val permissionCoordinator get() = permissions
 
     /**
      * Scan state lives on the activity, not inside AppRoot.
