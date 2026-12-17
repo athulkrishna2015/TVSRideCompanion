@@ -72,42 +72,51 @@ internal object ArrowGridClassifier {
         val rowCount = IntArray(size)
         pts.forEach { (x, y) -> colCount[x]++; rowCount[y]++ }
 
-        // The shaft is the long thin run; its axis is the travel direction.
-        // A bounding box alone misreads an up arrow because its arrowhead is
-        // wider than its shaft is long.
+        // Orientation: the shaft is the long thin run; a tie goes to the
+        // bounding box's long axis. Curved glyphs carry shaft segments on
+        // both axes, so this only picks the axis the thirds cut along.
         val colRun = longestThinRun(colCount, minX, maxX)
         val rowRun = longestThinRun(rowCount, minY, maxY)
-        val dx: Int
-        val dy: Int
-        if (colRun >= rowRun) {
-            // Horizontal arrow: widest column is the base, narrowest is the tip.
-            val baseX = (minX..maxX).maxBy { colCount[it] }
-            // The tip is the bounding-box end nearest the wide arrowhead; the
-            // other end is the thin shaft.
-            val tipX = if (baseX - minX < maxX - baseX) minX else maxX
-            dx = tipX - baseX
-            dy = pts.filter { it.first == tipX }.sumOf { it.second } /
-                colCount[tipX] - pts.filter { it.first == baseX }.sumOf { it.second } /
-                colCount[baseX]
+        val vertical = rowRun > colRun ||
+            (rowRun == colRun && (maxY - minY) >= (maxX - minX))
+        // The head end is the denser outer third: the arrowhead triangle
+        // plus the segment feeding it outweighs a plain shaft third. The
+        // previous widest-row/column logic misread curved glyphs (their
+        // widest row is the bend, not the head base) and tied straight
+        // arrows into the horizontal branch — both reached the cluster
+        // live on 2026-12-17 (a straight glyph rendering as turn-left, a
+        // right turn as sharp-left). Direction is then tail-third
+        // centroid to head-third centroid, as an angle from ahead (up).
+        val (head, tail) = if (vertical) {
+            val top = pts.filter { it.second * 3 <= minY * 2 + maxY }
+            val bottom = pts.filter { it.second * 3 >= maxY * 2 + minY }
+            if (top.size >= bottom.size) top to bottom else bottom to top
         } else {
-            val baseY = (minY..maxY).maxBy { rowCount[it] }
-            val tipY = if (baseY - minY <= maxY - baseY) minY else maxY
-            dy = tipY - baseY
-            dx = pts.filter { it.second == tipY }.sumOf { it.first } /
-                rowCount[tipY] - pts.filter { it.second == baseY }.sumOf { it.first } /
-                rowCount[baseY]
+            val left = pts.filter { it.first * 3 <= minX * 2 + maxX }
+            val right = pts.filter { it.first * 3 >= maxX * 2 + minX }
+            if (right.size >= left.size) right to left else left to right
         }
-        if (dx == 0 && dy == 0) return Pictograms.STRAIGHT
-
+        if (head.isEmpty() || tail.isEmpty()) return Pictograms.STRAIGHT
+        val dx = (head.sumOf { it.first }.toDouble() / head.size) -
+            (tail.sumOf { it.first }.toDouble() / tail.size)
+        val dy = (head.sumOf { it.second }.toDouble() / head.size) -
+            (tail.sumOf { it.second }.toDouble() / tail.size)
+        val angleDeg = kotlin.math.atan2(dx, -dy) * 180.0 / kotlin.math.PI
+        val magnitude = kotlin.math.abs(angleDeg)
         return when {
-            dx > 0 && kotlin.math.abs(dx) >= kotlin.math.abs(dy) * 2 -> PictogramId.TURN_RIGHT
-            dx < 0 && kotlin.math.abs(dx) >= kotlin.math.abs(dy) * 2 -> PictogramId.TURN_LEFT
-            dy < 0 && dx > 0 -> PictogramId.SLIGHT_RIGHT
-            dy < 0 && dx < 0 -> PictogramId.SLIGHT_LEFT
-            dy < 0 -> Pictograms.STRAIGHT
-            dy > 0 && dx > 0 -> PictogramId.SHARP_RIGHT
-            dy > 0 && dx < 0 -> PictogramId.SHARP_LEFT
-            else -> Pictograms.STRAIGHT
+            magnitude <= STRAIGHT_MAX_DEG -> Pictograms.STRAIGHT
+            magnitude <= SLIGHT_MAX_DEG ->
+                if (angleDeg > 0) PictogramId.SLIGHT_RIGHT else PictogramId.SLIGHT_LEFT
+            magnitude <= TURN_MAX_DEG ->
+                if (angleDeg > 0) PictogramId.TURN_RIGHT else PictogramId.TURN_LEFT
+            magnitude <= SHARP_MAX_DEG ->
+                if (angleDeg > 0) PictogramId.SHARP_RIGHT else PictogramId.SHARP_LEFT
+            else -> PictogramId.U_TURN
         }
     }
+
+    private const val STRAIGHT_MAX_DEG = 25.0
+    private const val SLIGHT_MAX_DEG = 65.0
+    private const val TURN_MAX_DEG = 115.0
+    private const val SHARP_MAX_DEG = 160.0
 }

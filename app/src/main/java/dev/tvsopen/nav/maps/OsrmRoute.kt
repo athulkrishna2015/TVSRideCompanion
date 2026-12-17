@@ -134,13 +134,34 @@ fun distanceM(a: LatLon, b: LatLon): Double {
  * Map an OSRM maneuver (type + modifier) to a cluster pictogram id and a
  * spoken-style instruction. Ids follow Pictograms.ALL (official table).
  */
-fun maneuverPictogramAndText(type: String, modifier: String, name: String): Pair<Int, String> {
+fun maneuverPictogramAndText(
+    type: String,
+    modifier: String,
+    name: String,
+    exit: Int = 0,
+): Pair<Int, String> {
     val road = name.takeIf { it.isNotBlank() }
     fun onto(prefix: String) = if (road != null) "$prefix onto $road" else prefix
     return when (type) {
         "depart" -> PictogramId.CONTINUE_STRAIGHT to (if (road != null) "Head on $road" else "Head out")
         "arrive" -> PictogramId.DESTINATION to "Arrive at destination"
-        "roundabout", "rotary" -> PictogramId.ROUNDABOUT_EXIT_180 to onto("At the roundabout, take the exit")
+        "roundabout", "rotary" -> {
+            // OSRM reports the exit ordinal; dropping it sent exit-4
+            // (180) for every roundabout. Unknown exit keeps 180.
+            val pic = when (exit) {
+                1 -> PictogramId.ROUNDABOUT_EXIT_45
+                2 -> PictogramId.ROUNDABOUT_EXIT_90
+                3 -> PictogramId.ROUNDABOUT_EXIT_135
+                4 -> PictogramId.ROUNDABOUT_EXIT_180
+                5 -> PictogramId.ROUNDABOUT_EXIT_225
+                6 -> PictogramId.ROUNDABOUT_EXIT_270
+                7 -> PictogramId.ROUNDABOUT_EXIT_315
+                else -> PictogramId.ROUNDABOUT_EXIT_180
+            }
+            val text = if (exit > 0) onto("At the roundabout, take exit $exit")
+                else onto("At the roundabout, take the exit")
+            pic to text
+        }
         "merge" -> when (modifier) {
             "slight left", "left" -> PictogramId.CONTINUE_LEFT to onto("Merge left")
             "slight right", "right" -> PictogramId.CONTINUE_RIGHT to onto("Merge right")
@@ -236,7 +257,8 @@ private fun parseRouteObject(route: JSONObject): RouteData {
             val modifier = maneuver?.optString("modifier", "") ?: ""
             val name = step.optString("name", "")
             val dist = step.optDouble("distance", 0.0)
-            val (pictogram, instruction) = maneuverPictogramAndText(type, modifier, name)
+            val exit = maneuver?.optInt("exit", 0) ?: 0
+            val (pictogram, instruction) = maneuverPictogramAndText(type, modifier, name, exit)
             steps.add(RouteStep(along, dist, name, pictogram, instruction))
             along += dist
         }

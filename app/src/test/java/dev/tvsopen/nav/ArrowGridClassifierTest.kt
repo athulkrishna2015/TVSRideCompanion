@@ -71,4 +71,110 @@ class ArrowGridClassifierTest {
     fun `empty icon yields no pictogram`() {
         assertNull(ArrowGridClassifier.classify(blank()))
     }
+
+    // Live Google Maps glyphs captured 2026-12-17 on the bench (paired
+    // with the on-screen banner for direction). The previous classifier
+    // resolved the straight glyph to turn-left and the right-turn glyph
+    // to sharp-left; both reached the cluster that way.
+    private fun fromRows(rows: List<String>): IntArray {
+        val g = blank()
+        rows.forEachIndexed { y, row ->
+            row.forEachIndexed { x, c -> if (c == '#') g.dot(x, y) }
+        }
+        return g
+    }
+
+    @Test
+    fun `live straight glyph resolves straight`() {
+        val glyph = listOf(
+            "................",
+            "................",
+            ".......##.......",
+            "......####......",
+            ".....######.....",
+            "....########....",
+            "....########....",
+            "....##.##.##....",
+            ".......##.......",
+            ".......##.......",
+            ".......##.......",
+            "................",
+            ".......##.......",
+            "................",
+            ".......##.......",
+            "................",
+        )
+        assertEquals(7, ArrowGridClassifier.classify(fromRows(glyph)))
+    }
+
+    @Test
+    fun `live left glyph resolves turn left`() {
+        val glyph = listOf(
+            "................",
+            "................",
+            ".....#..........",
+            "....###.........",
+            "...###..........",
+            "..##########....",
+            ".#############..",
+            "..###.......###.",
+            "...###.......##.",
+            "....###......##.",
+            ".....#.......##.",
+            ".............##.",
+            ".............##.",
+            ".............##.",
+            "................",
+            "................",
+        )
+        assertEquals(0, ArrowGridClassifier.classify(fromRows(glyph)))
+    }
+
+    @Test
+    fun `live straight fork glyph resolves straight`() {
+        val glyph = listOf(
+            "................",
+            "................",
+            ".......##.......",
+            "......####......",
+            ".....######.....",
+            "....########....",
+            "....##.##.##....",
+            ".......##.......",
+            "......####......",
+            "......#####.....",
+            ".....##..##.....",
+            "....##....##....",
+            "....##....##....",
+            "....##....##....",
+            "................",
+            "................",
+        )
+        assertEquals(7, ArrowGridClassifier.classify(fromRows(glyph)))
+    }
+
+    @Test
+    fun `live right turn glyph resolves turn right`() {
+        // Paired with a screenshot-verified right-turn banner; the
+        // previous classifier called this glyph sharp-left.
+        val glyph = listOf(
+            "................",
+            "..........#.....",
+            ".........###....",
+            "..........###...",
+            "....##########..",
+            "..#############.",
+            ".###.......###..",
+            ".##.......###...",
+            ".##......###....",
+            ".##.......#.....",
+            ".##.............",
+            ".##.............",
+            ".##.............",
+            ".##.............",
+            "................",
+            "................",
+        )
+        assertEquals(3, ArrowGridClassifier.classify(fromRows(glyph)))
+    }
 }

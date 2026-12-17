@@ -18,6 +18,15 @@ class InAppNavTest {
         assertEquals(7, maneuverPictogramAndText("depart", "straight", "Example Rd").first)
         assertEquals(8, maneuverPictogramAndText("arrive", "", "").first)
         assertEquals(68, maneuverPictogramAndText("roundabout", "right", "").first)
+        // OSRM's exit ordinal must reach the pictogram and the wording;
+        // every roundabout used to render as the 180-degree exit.
+        assertEquals(65, maneuverPictogramAndText("roundabout", "right", "", 1).first)
+        assertEquals(
+            66 to "At the roundabout, take exit 2",
+            maneuverPictogramAndText("roundabout", "right", "", 2),
+        )
+        assertEquals(67, maneuverPictogramAndText("rotary", "left", "", 3).first)
+        assertEquals(71, maneuverPictogramAndText("roundabout", "left", "NH 66", 7).first)
         assertEquals(15, maneuverPictogramAndText("fork", "left", "").first)
         assertEquals(16, maneuverPictogramAndText("fork", "right", "").first)
         assertEquals(7, maneuverPictogramAndText("continue", "straight", "").first)

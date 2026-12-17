@@ -137,7 +137,16 @@ class FrameCodecTest {
             "5B 4F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF",
         )
         assertEquals(expected, end.map { f -> f.joinToString(" ") { "%02X".format(it) } })
-        assertTrue(NtorqDriver(VehicleModel.NTORQ).buildNavEnd().isEmpty())
+        // The Ntorq 125 ends navigation with the official blank frame
+        // (all-zero control, rows=1, active=1) plus an empty text row;
+        // sending nothing left the last turn on the cluster display.
+        val end125 = NtorqDriver(VehicleModel.NTORQ).buildNavEnd()
+        assertTrue(end125.isNotEmpty())
+        val expected125 = listOf(
+            "5A 4E 00 00 00 00 00 00 00 00 01 01 00 00 00 00 00 00 00 FF",
+            "5B 4F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF",
+        )
+        assertEquals(expected125, end125.map { f -> f.joinToString(" ") { "%02X".format(it) } })
     }
 
     @Test

@@ -544,11 +544,19 @@ class NtorqDriver(
         }
 
     override fun buildNavEnd(): List<ByteArray> =
-        if (model != VehicleModel.NTORQ_150_TFT) {
-            emptyList()
-        } else {
+        if (model == VehicleModel.NTORQ_150_TFT) {
             listOf(
                 PacketBuilder.navigationControl(NavStep(0, 0, 0, 0, "", rows = 1, active = false)),
+                PacketBuilder.navigationText(""),
+            )
+        } else {
+            // Ntorq 125: mirror the official app's exit blank — an
+            // all-zero control frame (rows=1, active=1) plus an empty
+            // text row (capture 2026-12-17: blank frames at nav
+            // starts/exits). Sending nothing left the last turn
+            // displayed on the cluster after navigation ended.
+            listOf(
+                PacketBuilder.navigationControl(NavStep(0, 0, 0, 0, "", rows = 1, active = true)),
                 PacketBuilder.navigationText(""),
             )
         }
