@@ -25,6 +25,17 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.9 — 2026-12-17 (versionCode 60)
+
+Total remaining from trip-metrics; never inherit stale HUD total, plus 6 more changes.
+
+- Fixed: **nav:** Total remaining from trip-metrics; never inherit stale HUD total
+- Fixed: **nav:** Inline remaining extraction for detekt TooManyFunctions
+- Fixed: **nav:** Arrow classifier thirds logic; blank end frames; roundabout exits
+- Fixed: **nav:** Detekt-clean roundabout exits and classifier angle
+- Fixed: **nav:** Flatten roundabout exit block for detekt nesting
+- Internal: 2 changes (docs); the release notes list them all.
+
 ## v4.1.8 — 2026-12-17 (versionCode 59)
 
 Missed calls finally count on the cluster, and in-app navigation
