@@ -431,8 +431,10 @@ were wrong. A live cluster is worth more than a year of reading an APK.
   display is asymmetric: **line 1 has 10 characters, line 2 has 12**. Line 1 is
   firmware-rendered (distance-to-turn integer + pictogram from the `0x4E`
   control frame); app text belongs only on line 2 (`0x5B 0x4F`, 12 chars),
-  which carries the countdown phrase (`IN 200M LFT` … `LFT NOW`) sharing
-  slots with the rolling street name while far from a turn. The second
+  which carries the countdown phrase with its corresponding arrow
+  (`LFT<- 200M` … `LFT<- NOW`) inside 1 km of the turn and the rolling
+  street name beyond it (rider-reported 2026-12-17; table in
+  `docs/NAVIGATION.md`). The second
   channel `0x5B 0x50` was never observed rendering on the Ntorq 125 Race
   (dash video, six sampled minutes) — sending it is harmless, expecting it
   to show is not. `RowChars.NTORQ_LINE_1 = 10` (firmware line, documentation
@@ -446,10 +448,18 @@ were wrong. A live cluster is worth more than a year of reading an APK.
 This is the intended defaults contract. Keep the tests in
 `FirstLaunchDefaultsTest.kt` aligned with it:
 
-- First launch requests runtime Bluetooth, notification-posting and caller-ID
-  permissions in one prompt sequence. Notification-listener access is a Settings
-  toggle, so the app points the user there separately. Declining optional
-  caller-ID permissions must not block Bluetooth or navigation.
+- First launch requests runtime Bluetooth, precise location (coarse+fine pair
+  on API 31+, fine alone below — never fine alone on 31+, which some releases
+  silently ignore), notification-posting and caller-ID permissions in one
+  prompt sequence. Notification-listener access is a Settings toggle, so the
+  app points the user there separately. Declining optional caller-ID
+  permissions must not block Bluetooth or navigation; declining/approximating
+  location must not block the scanner/connect either (pre-API 31 fine
+  location is a BLE prerequisite, the one exception). Background location is
+  a separate, later ask — never batched with foreground (Android 11+ ignores
+  the combination): the map screen asks contextually (dialog on API 29,
+  Settings page on 30+) once a foreground grant exists. Rules live in
+  `LocationPermissionPolicy`, pinned by `LocationPermissionPolicyTest`.
 - With no remembered address, permission completion opens the scanner. With a
   remembered address, the app reconnects directly on launch; never scan first.
 - Scan defaults to **Only SmartXonnect off**, because this Ntorq advertises no

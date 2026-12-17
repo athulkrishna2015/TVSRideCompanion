@@ -49,16 +49,14 @@ class NavTickPlanTest {
     private fun ntorqTick(
         step: NavInstruction?,
         state: NavTickState = NavTickState(),
-        showingMetrics: Boolean = false,
     ) =
-        planNavTick(step, state, showingMetrics, ntorq, RowChars.NTORQ_LINE_2, RowChars.NTORQ_LINE_2)
+        planNavTick(step, state, ntorq, RowChars.NTORQ_LINE_2, RowChars.NTORQ_LINE_2)
 
     private fun jupiterTick(
         step: NavInstruction?,
         state: NavTickState = NavTickState(),
-        showingMetrics: Boolean = false,
     ) =
-        planNavTick(step, state, showingMetrics, jupiter, RowChars.JUPITER, RowChars.JUPITER)
+        planNavTick(step, state, jupiter, RowChars.JUPITER, RowChars.JUPITER)
 
     /**
      * A driver that still offers the secondary text line. The production
@@ -73,9 +71,8 @@ class NavTickPlanTest {
     private fun twoRowTick(
         step: NavInstruction?,
         state: NavTickState = NavTickState(),
-        showingMetrics: Boolean = false,
     ) =
-        planNavTick(step, state, showingMetrics, TwoRowDriver(), RowChars.NTORQ_LINE_2, RowChars.NTORQ_LINE_2)
+        planNavTick(step, state, TwoRowDriver(), RowChars.NTORQ_LINE_2, RowChars.NTORQ_LINE_2)
 
     private fun send(t: NavTick): NavTick.Send = t as NavTick.Send
 
@@ -84,7 +81,7 @@ class NavTickPlanTest {
     @Test
     fun `no instruction is idle`() {
         assertSame(NavTick.Idle, ntorqTick(null))
-        assertSame(NavTick.Idle, jupiterTick(null, carried, showingMetrics = true))
+        assertSame(NavTick.Idle, jupiterTick(null, carried))
     }
 
     @Test
@@ -106,7 +103,7 @@ class NavTickPlanTest {
         val t = send(twoRowTick(short))
         assertEquals(true, t.twoRows)
         assertEquals("5A4E00FA00050000FA00020100000100000000FF", hex(t.control))
-        assertEquals("5B4F494E203235304D204C4654000000000000FF", hex(t.primaryText))   // "IN 250M LFT"
+        assertEquals("5B4F4C46543C2D203235304D00000000000000FF", hex(t.primaryText))   // "LFT<- 250M"
         assertEquals("5B504D47205244000000000000000000000000FF", hex(t.secondaryText)) // "MG RD"
         // The Ntorq has no pictogram-by-name channel; the id rides in the control frame.
         assertNull(t.pictogram)
@@ -114,12 +111,14 @@ class NavTickPlanTest {
     }
 
     @Test
-    fun `two-row driver ignores the one-row swap flag`() {
-        val a = send(twoRowTick(short, showingMetrics = false))
-        val b = send(twoRowTick(short, showingMetrics = true))
-        assertEquals(hex(a.control), hex(b.control))
-        assertEquals(hex(a.primaryText), hex(b.primaryText))
-        assertEquals(hex(a.secondaryText), hex(b.secondaryText))
+    fun `the one-row line is the phrase inside 1000m and the street at 1000m`() {
+        // Rider-reported 2026-12-17: the IN-phrase only inside 1 km; at
+        // 1000 m the rolling street window owns the one-row line.
+        val near = send(ntorqTick(short.copy(distanceMeters = 999)))
+        assertEquals(false, near.primaryIsStreet)
+        val far = send(ntorqTick(short.copy(distanceMeters = 1000)))
+        assertEquals(true, far.primaryIsStreet)
+        assertEquals("5B4F4D47205244000000000000000000000000FF", hex(far.primaryText)) // "MG RD"
     }
 
     @Test
@@ -127,7 +126,7 @@ class NavTickPlanTest {
         val t = send(ntorqTick(short.copy(distanceMeters = 0, etaMinutes = 0, street = "")))
         assertEquals(false, t.twoRows)
         assertEquals("5A4E0000000000000000010100000000000000FF", hex(t.control))
-        assertEquals("5B4F4C4654204E4F5700000000000000000000FF", hex(t.primaryText)) // "LFT NOW"
+        assertEquals("5B4F4C46543C2D204E4F570000000000000000FF", hex(t.primaryText)) // "LFT<- NOW"
         assertNull(t.secondaryText)
     }
 
@@ -139,18 +138,21 @@ class NavTickPlanTest {
         assertEquals(false, t.twoRows)
         assertEquals("5A4E00FA00050000FA00010100000000000000FF", hex(t.control))
         assertEquals("5B507475726E5F6C6566740000000000000000FF00", hex(t.pictogram))  // "turn_left"
-        assertEquals("5B4F494E203235304D204C4654000000000000FF", hex(t.primaryText))  // "IN 250M LFT"
+        assertEquals("5B4F4C46543C2D203235304D00000000000000FF", hex(t.primaryText))  // "LFT<- 250M"
         assertNull(t.secondaryText)
     }
 
     @Test
-    fun `one-row driver swaps the text line to the street name`() {
-        val t = send(jupiterTick(short, showingMetrics = true))
+    fun `one-row driver at 1200m sends the street window and marks it`() {
+        // Behaviour changed 2026-12-17: at/over 1000 m the street window
+        // owns the one-row line every tick (no phrase/street alternation),
+        // so a long place name scrolls each send instead of every other.
+        val t = send(jupiterTick(long))
         assertEquals(false, t.twoRows)
-        // Same control and pictogram as the phrase turn; only the text differs.
-        assertEquals("5A4E00FA00050000FA00010100000000000000FF", hex(t.control))
-        assertEquals("5B507475726E5F6C6566740000000000000000FF00", hex(t.pictogram))
-        assertEquals("5B4F4D47205244000000000000000000000000FF", hex(t.primaryText))  // "MG RD"
+        assertEquals(true, t.primaryIsStreet)
+        assertEquals("5A4E04B0000C0004B042010100000100000000FF", hex(t.control))
+        assertEquals("5B50726F756E6461626F75745F657869745F61FF00", hex(t.pictogram))
+        assertEquals("5B4F4F757465722052696E6720520000000000FF", hex(t.primaryText))  // "Outer Ring R"
         assertNull(t.secondaryText)
     }
 
@@ -171,7 +173,7 @@ class NavTickPlanTest {
         assertEquals("continue_straight", t.pictogramName)
         assertEquals("5B50636F6E74696E75655F7374726169676874FF00", hex(t.pictogram))
         // The phrase action falls back to the title when no pictogram resolved.
-        assertEquals("5B4F494E203235304D204C4654000000000000FF", hex(t.primaryText))  // "IN 250M LFT"
+        assertEquals("5B4F4C4654203235304D000000000000000000FF", hex(t.primaryText))  // "LFT 250M"
     }
 
     // ---- carried state ----
@@ -198,7 +200,7 @@ class NavTickPlanTest {
         val t = send(ntorqTick(long, carried))
         assertEquals(carried, t.state)
         assertEquals("5A4E04B0000C0004B042010100000100000000FF", hex(t.control))
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(t.primaryText)) // "1200M RND2"
+        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText)) // "r Ring RD -"
         assertNull(t.secondaryText)
     }
 
@@ -207,7 +209,7 @@ class NavTickPlanTest {
         val t = send(ntorqTick(long.copy(distanceMeters = 900, etaMinutes = 9), carried))
         assertEquals(carried, t.state)
         assertEquals("5A4E0384000900038442010100000100000000FF", hex(t.control))
-        assertEquals("5B4F494E203930304D20524E44320000000000FF", hex(t.primaryText)) // "IN 900M RND2"
+        assertEquals("5B4F524E44324F203930304D00000000000000FF", hex(t.primaryText)) // "RND2O 900M"
         assertNull(t.secondaryText)
     }
 
@@ -236,11 +238,11 @@ class NavTickPlanTest {
 
     @Test
     fun `a new title restarts the maneuver window only`() {
-        // Tick reset to 0 puts the primary back on the phrase slot; the
-        // action still comes from the pictogram (66 = roundabout exit 2).
+        // 1200 m keeps the primary on the street window (tick 4 carried);
+        // the manoeuvre reset only restarts the phrase slot counter.
         val t = send(ntorqTick(long.copy(title = "Turn right"), carried))
         assertEquals(carried.copy(maneuverTick = 0, lastManeuverKey = "Turn right|66"), t.state)
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(t.primaryText))   // "1200M RND2"
+        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText))   // "r Ring RD -"
         assertNull(t.secondaryText)
     }
 
@@ -252,7 +254,7 @@ class NavTickPlanTest {
             t.state,
         )
         assertEquals("5A4E04B0000C0004B043010100000100000000FF", hex(t.control))
-        assertEquals("5B4F313230304D20524E443300000000000000FF", hex(t.primaryText))   // "1200M RND3"
+        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText))   // "r Ring RD -"
         assertNull(t.secondaryText)
     }
 
@@ -260,7 +262,7 @@ class NavTickPlanTest {
     fun `a new street restarts the street window only`() {
         val t = send(ntorqTick(long.copy(street = "Hosur Road"), carried))
         assertEquals(carried.copy(streetTick = 0, lastStreetKey = "Hosur Road|$maps"), t.state)
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(t.primaryText))   // "1200M RND2"
+        assertEquals("5B4F486F737572205244000000000000000000FF", hex(t.primaryText))   // "Hosur RD"
         assertNull(t.secondaryText)
     }
 
@@ -271,7 +273,7 @@ class NavTickPlanTest {
             carried.copy(streetTick = 0, lastStreetKey = "Outer Ring Road - Service Road|com.waze"),
             t.state,
         )
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(t.primaryText))   // "1200M RND2"
+        assertEquals("5B4F4F757465722052696E6720520000000000FF", hex(t.primaryText))   // "Outer Ring R"
         assertNull(t.secondaryText)
     }
 
@@ -279,7 +281,7 @@ class NavTickPlanTest {
     fun `a trailing ETA in the street is not part of the street key`() {
         val t = send(ntorqTick(long.copy(street = "Outer Ring Road - Service Road ETA 4 min"), carried))
         assertEquals(carried, t.state)
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(t.primaryText))
+        assertEquals("5B4F722052696E67205244202D000000000000FF", hex(t.primaryText))
         assertNull(t.secondaryText)
     }
 
@@ -289,25 +291,25 @@ class NavTickPlanTest {
         // rolling street name, two ticks each — but only while far away.
         fun at(maneuverTick: Int, streetTick: Int) =
             send(twoRowTick(long, carried.copy(maneuverTick = maneuverTick, streetTick = streetTick)))
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(at(0, 0).primaryText))
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(at(1, 1).primaryText))
+        assertEquals("5B4F524E44324F20313230304D000000000000FF", hex(at(0, 0).primaryText))
+        assertEquals("5B4F524E44324F20313230304D000000000000FF", hex(at(1, 1).primaryText))
         assertEquals("5B4F7465722052696E67205244000000000000FF", hex(at(2, 2).primaryText)) // "ter Ring RD"
-        assertEquals("5B4F313230304D20524E443200000000000000FF", hex(at(4, 3).primaryText))
+        assertEquals("5B4F524E44324F20313230304D000000000000FF", hex(at(4, 3).primaryText))
     }
 
     @Test
-    fun `at or inside 300m the phrase never yields its slot to the street`() {
+    fun `inside 1000m the phrase never yields its slot to the street`() {
         val near = carried.copy(maneuverTick = 2, streetTick = 2)
-        val t = send(twoRowTick(long.copy(distanceMeters = 300), near))
-        assertEquals("5B4F494E203330304D20524E44320000000000FF", hex(t.primaryText)) // "IN 300M RND2"
+        val t = send(twoRowTick(long.copy(distanceMeters = 999), near))
+        assertEquals("5B4F524E44324F203939394D00000000000000FF", hex(t.primaryText)) // "RND2O 999M"
     }
 
     @Test
     fun `the phrase switches to NOW inside 50 metres`() {
         val now = send(ntorqTick(short.copy(distanceMeters = 49)))
-        assertEquals("5B4F4C4654204E4F5700000000000000000000FF", hex(now.primaryText)) // "LFT NOW"
+        assertEquals("5B4F4C46543C2D204E4F570000000000000000FF", hex(now.primaryText)) // "LFT<- NOW"
         val fifty = send(ntorqTick(short.copy(distanceMeters = 50)))
-        assertEquals("5B4F494E2035304D204C465400000000000000FF", hex(fifty.primaryText)) // "IN 50M LFT"
+        assertEquals("5B4F4C46543C2D2035304D0000000000000000FF", hex(fifty.primaryText)) // "LFT<- 50M"
     }
 
     @Test

@@ -205,6 +205,17 @@ class MapsNotificationListener : NotificationListenerService() {
             Log.i(TAG, "ignoring distance-less nav repost")
             return
         }
+        if (parsed.distanceMeters < 0) {
+            // No live step to protect and no distance to show. Accepting
+            // this would park the bridge in AwaitingDistance — active on
+            // the phone, silent on the cluster — until some later post,
+            // which screen-off Maps may not send for minutes. The first
+            // distance-bearing post sets the step instead. (Seen on the
+            // 2026-12-17 reconnect: the replay landed on a distance-less
+            // repost and nothing reached the cluster for seconds after.)
+            Log.i(TAG, "ignoring distance-less nav post (no live step)")
+            return
+        }
         activeNavKey = key
         activeNavPackage = pkg
         lastNavStepAt = System.currentTimeMillis()
@@ -466,6 +477,33 @@ class MapsNotificationListener : NotificationListenerService() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingClear: Runnable? = null
 
+    /** Reconnect replay attempts used so far; reset by [replayActiveOnConnect]. */
+    private var replayAttempts = 0
+
+    /**
+     * One replay pass over the live notifications, re-armed until a usable
+     * step (active, with a distance) is on the HUD or the budget in
+     * [REPLAY_MAX_ATTEMPTS] runs out. Each pass goes through the normal
+     * posted path, so classification, arrow reading and the distance-less
+     * guards all apply exactly as for a fresh post.
+     */
+    @Suppress("DEPRECATION")
+    private val replayRunnable: Runnable = object : Runnable {
+        override fun run() {
+            replaying = true
+            runCatching { activeNotifications }
+                .getOrDefault(emptyArray())
+                .forEach { onNotificationPosted(it) }
+            replaying = false
+            val hud = Session.hud.value
+            val live = hud.active && hud.distanceMeters >= 0
+            if (!live && replayAttempts < REPLAY_MAX_ATTEMPTS) {
+                replayAttempts++
+                handler.postDelayed(this, REPLAY_RETRY_MS)
+            }
+        }
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         bound.value = true
@@ -556,23 +594,16 @@ class MapsNotificationListener : NotificationListenerService() {
         @Suppress("DEPRECATION")
         fun replayActiveOnConnect() {
             val listener = instance ?: return
-            listener.handler.post {
-                listener.replaying = true
-                runCatching { listener.activeNotifications }
-                    .getOrDefault(emptyArray())
-                    .forEach { listener.onNotificationPosted(it) }
-                listener.replaying = false
-                // Warm start for screen-off-silent Maps: if the replay
-                // found no live step (Maps stopped reposting while the
-                // screen was off), nudge the watchdog so a still-live
-                // route re-checks promptly instead of waiting out the
-                // full stale window. The watchdog's liveness check
-                // decides; nothing is invented here.
-                if (!Session.hud.value.active) {
-                    listener.handler.removeCallbacks(listener.navWatchdog)
-                    listener.handler.postDelayed(listener.navWatchdog, WARM_CHECK_MS)
-                }
-            }
+            // Persistent, not one-shot: a single pass misses when Maps is
+            // mid-repost at the reconnect instant (observed 2026-12-17
+            // 16:35:41 — no Maps notification in the active set, nav
+            // frames waited ~4 s for a fresh post, and screen-off Maps
+            // can stay quiet for minutes). Re-read until a usable step
+            // lands or the retry budget runs out; the watchdog remains
+            // the authority on clearing, nothing is invented here.
+            listener.handler.removeCallbacks(listener.replayRunnable)
+            listener.replayAttempts = 0
+            listener.handler.post(listener.replayRunnable)
         }
 
 
@@ -605,8 +636,11 @@ class MapsNotificationListener : NotificationListenerService() {
          */
         private const val NAV_STALE_MS = 180_000L
 
-        /** Delay before the reconnect warm-check re-tests liveness. */
-        private const val WARM_CHECK_MS = 1_000L
+        /** Delay between reconnect replay attempts (see [replayActiveOnConnect]). */
+        private const val REPLAY_RETRY_MS = 2_000L
+
+        /** Replay attempts before giving up: ~60 s of 2 s retries. */
+        private const val REPLAY_MAX_ATTEMPTS = 30
 
         val DEFAULT_MAPS_PACKAGES = setOf(
             "com.google.android.apps.maps",       // Google Maps

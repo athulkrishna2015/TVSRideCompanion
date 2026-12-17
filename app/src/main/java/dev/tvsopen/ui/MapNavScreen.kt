@@ -183,7 +183,12 @@ fun MapNavScreen(onClose: () -> Unit) {
         val map = mapViewRef
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> map?.onResume()
+                // onScreenShown also re-checks the permission statuses on
+                // re-entry (return from the permission dialog/Settings).
+                Lifecycle.Event.ON_RESUME -> {
+                    map?.onResume()
+                    vm.onScreenShown()
+                }
                 Lifecycle.Event.ON_PAUSE -> map?.onPause()
                 else -> Unit
             }
@@ -502,13 +507,37 @@ fun MapNavScreen(onClose: () -> Unit) {
             // destination pill.
             if (state.showStatus) {
                 Surface(tonalElevation = 4.dp) {
-                    Text(
-                        state.status.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                    ) {
+                        Text(
+                            state.status.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // The two permission statuses carry their own fix:
+                        // precise foreground via the system dialog, background
+                        // via the dialog (API 29) or Settings (30+). Without
+                        // these the chip was a dead end — first-run denial, or
+                        // an Approximate-only grant, left no way back.
+                        val needsForeground =
+                            state.status == NavStatus.LocationPermissionNeeded
+                        if (needsForeground || state.status == NavStatus.BackgroundLocationNeeded) {
+                            TextButton(onClick = {
+                                val activity = ctx.findActivity() as? MainActivity
+                                if (needsForeground) {
+                                    activity?.requestLocationPermissions()
+                                } else {
+                                    activity?.requestBackgroundLocationPermission()
+                                }
+                            }) {
+                                Text(if (needsForeground) "Grant" else "Allow")
+                            }
+                        }
+                    }
                 }
             }
 

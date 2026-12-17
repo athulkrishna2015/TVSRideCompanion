@@ -194,6 +194,8 @@ class NavShortCodesPinTest {
     )
 
     // pictogram id, asciiArrow, uiArrow
+    // 17/18 changed 2026-12-17: sharp-at-junction now doubles its arrow
+    // like sharp turns do (was single <-/->, pinned here before).
     private val arrowPins: List<Triple<Int?, String, String>> = listOf(
         Triple(-1, "", ""),
         Triple(0, "<-", "\u2190"),
@@ -213,8 +215,8 @@ class NavShortCodesPinTest {
         Triple(14, "->", "\u2192"),
         Triple(15, "<-", "\u2190"),
         Triple(16, "->", "\u2192"),
-        Triple(17, "<-", "\u2190"),
-        Triple(18, "->", "\u2192"),
+        Triple(17, "<<", "\u293C"),
+        Triple(18, ">>", "\u21C9"),
         Triple(19, "<-", "\u2190"),
         Triple(20, "->", "\u2192"),
         Triple(21, "^", "\u2191"),

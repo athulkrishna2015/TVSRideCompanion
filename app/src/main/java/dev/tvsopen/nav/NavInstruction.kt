@@ -2,7 +2,7 @@ package dev.tvsopen.nav
 
 import dev.tvsopen.protocol.PictogramId
 
-/** Below this distance the phrase switches from "IN 200M LFT" to "LFT NOW". */
+/** Below this distance the phrase switches from "LFT<- 200M" to "LFT<- NOW". */
 private const val NOW_DISTANCE_M = 50
 
 /** Longest action word taken from provider wording (`START`, `MERGE`, …). */
@@ -61,42 +61,54 @@ data class NavInstruction(
     }
 
     /**
-     * The free-text line in the official app's phrasing: the countdown and
-     * the action in one short string — `IN 200M LFT`, `IN 100M LFT`,
-     * `IN 50M LFT`, `LFT NOW`; `STAY 8K` on a long leg; `ARRIVED` at the
-     * end. Rebuilt from the live distance on every send, so it needs no
-     * rolling window and the tail is never clipped: the longest form fits
-     * the 12-character line by construction (`1200M RND2`). Distances are
-     * plain metres below 10 km — a decimal point would be folded to a
-     * space by the wire sanitiser (`1.2K` → `1 2K`).
+     * The free-text line in the rider's requested phrasing: truncated
+     * action word, the arrow that points the way the turn goes, and the
+     * countdown distance — `LFT<- 500M`, `RGT-> 200M`, `SHL<< 80M`,
+     * `STAY^ 800M`, `LFT<- NOW` inside 50 m; `ARRIVED` at the end.
+     * Rebuilt from the live distance on every send, so it needs no
+     * rolling window and the tail is never clipped: the longest braced
+     * form fits the 12-character line by construction (`LFT<- 1200M`).
+     * Distances are plain metres below 10 km — a decimal point would be
+     * folded to a space by the wire sanitiser (`1.2K` → `1 2K`).
+     *
+     * The arrow is [NavShortCodes.asciiArrow] for the resolved pictogram,
+     * so sharp turns double it (`SHL<<`) and slight turns single it
+     * (`SLG<`); it always corresponds to the action word beside it, never
+     * a generic glyph. `UTN` carries no arrow — the token is the shape.
      *
      * The cluster firmware already renders the distance-to-turn integer
      * above this line from the control frame (seen on the console,
      * 2026-12-16); the text line carries the same countdown in words so
-     * the instruction reads as one phrase at a glance. No ASCII arrow
-     * prefix: the control frame's pictogram byte carries the glyph, and
-     * the arrow used to eat the columns the place name needed.
+     * the instruction reads as one phrase at a glance. This line is only
+     * sent inside 1 km of the turn (see `NavTick`); beyond that the
+     * street name owns the line and scrolls.
      */
     fun countdownLine(maxChars: Int = RowChars.NTORQ): String {
         val action = actionToken()
         val d = distanceMeters
+        val arrow = if (action == "UTN") "" else NavShortCodes.asciiArrow(pictogram)
+        val core = action + arrow
         val text = when {
             // -1 is NavParsing's "unknown distance" sentinel; the bridge
             // waits for a real distance, but never invent one here either.
             d < 0 -> action
             action == "DEST" -> if (d < NOW_DISTANCE_M) "ARRIVED" else "DEST ${countdownDistance(d)}"
-            action == "STAY" -> if (d < NOW_DISTANCE_M) "STRAIGHT" else "STAY ${countdownDistance(d)}"
-            d < NOW_DISTANCE_M -> "$action NOW"
-            else -> "IN ${countdownDistance(d)} $action"
+            action == "STAY" -> if (d < NOW_DISTANCE_M) "STRAIGHT" else "$core ${countdownDistance(d)}"
+            d < NOW_DISTANCE_M -> "$core NOW"
+            else -> "$core ${countdownDistance(d)}"
         }
-        // "IN 1200M RND2" is one cell too wide; the distance is the part
-        // that must survive, so the prefix gives way before truncating.
-        val fitted = if (text.length > maxChars && text.startsWith("IN ")) {
-            text.removePrefix("IN ")
-        } else {
-            text
+        // Widest braced form ("SHL<< 12000M"-class) can still overrun a
+        // narrow row: the action+arrow core is the part that must
+        // survive, so the distance gives way before truncating the core.
+        if (text.length <= maxChars) return text
+        val coreOnly = when {
+            d < 0 -> action
+            action == "DEST" && d >= NOW_DISTANCE_M -> "DEST"
+            action == "STAY" && d >= NOW_DISTANCE_M -> core
+            d < NOW_DISTANCE_M -> "$core NOW"
+            else -> core
         }
-        return if (fitted.length <= maxChars) fitted else fitted.take(maxChars)
+        return if (coreOnly.length <= maxChars) coreOnly else coreOnly.take(maxChars)
     }
 
     /** Short action word (`LFT`, `RGT`, `UTN`, `RND2`, `STAY`, `DEST`); pictogram first. */
@@ -118,7 +130,16 @@ data class NavInstruction(
         PictogramId.DESTINATION -> "DEST"
         PictogramId.EXIT_HIGHWAY, PictogramId.EXIT_HIGHWAY_34 -> "EXT"
         PictogramId.ENTER_HIGHWAY, PictogramId.ENTER_HIGHWAY_35 -> "MRG"
-        else -> roundaboutAction(pic) // null for compass headings/ferries: title fallback
+        PictogramId.HEAD_NORTH -> "N"
+        PictogramId.HEAD_NORTHEAST -> "NE"
+        PictogramId.HEAD_EAST -> "E"
+        PictogramId.HEAD_SOUTHEAST -> "SE"
+        PictogramId.HEAD_SOUTH -> "S"
+        PictogramId.HEAD_SOUTHWEST -> "SW"
+        PictogramId.HEAD_WEST -> "W"
+        PictogramId.HEAD_NORTHWEST -> "NW"
+        PictogramId.TAKE_FERRY, PictogramId.LEAVE_FERRY -> "FRY"
+        else -> roundaboutAction(pic) // null only for ids outside the catalogue
     }
 
     private fun roundaboutAction(pic: Int): String? = when (pic) {

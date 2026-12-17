@@ -294,11 +294,11 @@ compressed before it is framed (`NavShortCodes`, pinned by
 
 The phone strip's combined line gains an ASCII arrow prefix from the
 pictogram (`<-` left, `->` right, `^` straight, `U` U-turn, `O` roundabout)
-for glanceability; the cluster phrase carries the direction word instead
-(`LFT`, `RGT`, `UTN`, `RND2`) because the control frame's pictogram byte
-already drives the cluster's arrow glyph, and the ASCII arrow used to eat
-the columns the place name needed. Wire-safe by construction: every arrow
-character survives `PacketBuilder.sanitize()`, pinned by `SanitizeTest`.
+for glanceability. The cluster phrase carries the same arrow beside its
+direction word (below): it always corresponds to the manoeuvre — sharp
+turns double it, slight turns single it. Wire-safe by construction: every
+arrow character survives `PacketBuilder.sanitize()`, pinned by
+`SanitizeTest`.
 
 Whatever still overflows its row rolls instead of clipping: `RollingText`
 shows one window per send over `text + " - "`, advancing each control-frame
@@ -309,12 +309,51 @@ returned untouched.
 
 On the Ntorq 125 Race the firmware renders line 1 itself (distance +
 pictogram glyph from the control frame), leaving line 2 — 12 characters on
-`0x4F` — as the only app text. That line therefore carries a complete,
-official-style instruction on its own: the countdown phrase from
-`NavInstruction.countdownLine` (`IN 200M LFT` → `IN 50M LFT` → `LFT NOW`;
-`STAY 8000M` on a long leg), rebuilt from the live distance each tick so the
-tail is never clipped and the cluster page stays fresh. The street name
-(place only, rolling) takes alternate text-swap ticks on the same line.
+`0x4F` — as the only app text. That line therefore carries a complete
+instruction on its own. Inside 1 km of the turn it is the countdown
+phrase from `NavInstruction.countdownLine` — truncated action word, the
+arrow that points the way the manoeuvre goes, and the distance:
+`LFT<- 200M` → `LFT<- 50M` → `LFT<- NOW`; `STAY^ 800M` on a straight leg;
+`ARRIVED` at the end. At/over 1 km the phrase gives way and the street
+name (place only, rolling one character per send) owns the line — the
+firmware distance integer is still on line 1 either way (rider-reported
+2026-12-17, from cluster photos: "only say in 500m turn left like that
+for less than 1000m", with long place names clipped under the old
+phrase/street alternation). Text of 12 characters or fewer is shown in
+full, never scrolled.
+
+Short codes for every pictogram (`ShortCodeCoverageTest` pins each id in
+`Pictograms.ALL` to its token + arrow; OSM turn values
+`left/slight_left/sharp_left/through/right/slight_right/sharp_right/
+reverse/merge_to_left/merge_to_right/slide_left/slide_right` map onto
+the same families):
+
+| Manoeuvre | Token + arrow | Example (500 m) |
+| :--- | :--- | :--- |
+| Turn / next / at junction / at fork left | `LFT<-` | `LFT<- 500M` |
+| Sharp left (incl. at junction) | `SHL<<` | `SHL<< 500M` |
+| Slight left / continue left / merge left | `SLG<` | `SLG< 500M` |
+| Turn / next / at junction / at fork right | `RGT->` | `RGT-> 500M` |
+| Sharp right (incl. at junction) | `SHR>>` | `SHR>> 500M` |
+| Slight right / continue right / merge right | `SRG>` | `SRG> 500M` |
+| U-turn (incl. OSM `reverse`) | `UTN` | `UTN 500M` |
+| Straight / through | `STAY^` | `STAY^ 500M` |
+| Roundabout exits 1–7 (bare: `RND`) | `RND1O`…`RND7O` | `RND2O 500M` |
+| Highway exit | `EXTX` | `EXTX 500M` |
+| Merge onto highway | `MRG^` | `MRG^ 500M` |
+| Destination | `DEST` | `DEST 500M` |
+| Ferry (take/leave) | `FRY` | `FRY 500M` |
+| Head N / NE / E / SE / S / SW / W / NW | `N^` `NE^>` `E>>` `SEv>` `Svv` `SWv<` `W<<` `NW^<` | `NE^> 500M` |
+
+Inside 50 m the distance becomes `NOW` (`LFT<- NOW`), except
+straight/destination, which become `STRAIGHT` / `ARRIVED`. `EXT`'s arrow
+is `X` because a slip road diverges to either side — the cluster
+pictogram shows which; every other arrow points the way the manoeuvre
+goes. The official TVS app by contrast sends maneuver-only text
+(`Turn left`, Mappls short text) hard-clipped at the 17-byte payload and
+never sends a street name on the Ntorq `0x4F` channel at all (vendor
+source + 2026-12-16 captures) — there is no official scrolling behaviour
+to copy; the 1 km phrase / scrolling-street split above is ours.
 
 Official capture (2026-12-16, TVS Connect 8.14.3 against the simulator)
 settled the wire details: `rows = 1` always, plain Mappls maneuver text

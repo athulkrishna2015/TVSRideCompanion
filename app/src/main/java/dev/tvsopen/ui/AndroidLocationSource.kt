@@ -37,12 +37,27 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
         // Both providers feed the same listener: whichever the OEM lets
         // through in the background (screen off, pocket) keeps the engine
         // fed; removeUpdates(l) in stop() unregisters both at once.
+        //
+        // A failure of *one* provider is fine (OEMs disable GPS indoors,
+        // say), but swallowing a SecurityException from both made denial
+        // invisible: the ViewModel waited for GPS forever instead of
+        // showing "permission needed" (rider-reported 2026-12-17, with
+        // precise location never obtainable — see PermissionCoordinator).
+        // Surface it when nothing registered.
+        var registered = false
+        var denied: SecurityException? = null
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             runCatching {
-                lm?.requestLocationUpdates(provider, FIX_INTERVAL_MS, 1f, l)
-            }
+                val manager = lm ?: throw IllegalStateException("no LocationManager")
+                manager.requestLocationUpdates(provider, FIX_INTERVAL_MS, 1f, l)
+                registered = true
+            }.onFailure { if (it is SecurityException) denied = it }
         }
         listener = l
+        if (!registered) {
+            denied?.let { throw it }
+            throw IllegalStateException("no location provider available")
+        }
     }
 
     override fun stop() {

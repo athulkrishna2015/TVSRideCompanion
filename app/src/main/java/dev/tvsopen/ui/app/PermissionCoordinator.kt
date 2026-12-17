@@ -2,9 +2,12 @@ package dev.tvsopen.ui.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -67,10 +70,16 @@ internal class PermissionCoordinator(
         // Permanently denied BLE ("never ask again") can never be
         // re-asked: show the path to system settings instead of a
         // silent dead-end on every Connect tap.
+        // Fine location only gates Bluetooth pre-S (see
+        // LocationPermissionPolicy.locationBlocksBle): on S+ an
+        // Approximate choice — coarse granted, fine denied — is a
+        // navigation limitation, not a Bluetooth denial, and must not
+        // send the rider to Settings over a working link.
         val bleDenied = denied.filter {
             it == Manifest.permission.BLUETOOTH_CONNECT ||
                 it == Manifest.permission.BLUETOOTH_SCAN ||
-                it == Manifest.permission.ACCESS_FINE_LOCATION
+                (it == Manifest.permission.ACCESS_FINE_LOCATION &&
+                    LocationPermissionPolicy.locationBlocksBle(Build.VERSION.SDK_INT))
         }
         if (bleDenied.any { !activity.shouldShowRequestPermissionRationale(it) }) {
             onBlePermanentlyDenied()
@@ -133,6 +142,9 @@ internal class PermissionCoordinator(
 
     fun hasBlePermission(): Boolean = BlePermissions.granted(activity)
 
+    private fun isGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
     /**
      * Everything the app can need, requested in one go on first launch.
      *
@@ -158,10 +170,16 @@ internal class PermissionCoordinator(
         }
         // Location in both branches: Last Parked needs it, and the S+
         // branch previously skipped it entirely — the feature was dead on
-        // every modern Android without any visible reason. (Background
-        // location is a separate, later ask; foreground fix at disconnect
-        // is what recordParkedIfPossible consumes.)
-        missing += Manifest.permission.ACCESS_FINE_LOCATION
+        // every modern Android without any visible reason. Precise needs
+        // the fine+coarse pair on API 31+ (see LocationPermissionPolicy);
+        // foreground only here — background is a separate, later,
+        // contextual ask (requestBackgroundLocation), never batched with
+        // foreground on Android 11+.
+        val locationNeeded = LocationPermissionPolicy.foregroundRequest(
+            sdkInt = Build.VERSION.SDK_INT,
+            fineGranted = isGranted(Manifest.permission.ACCESS_FINE_LOCATION),
+            coarseGranted = isGranted(Manifest.permission.ACCESS_COARSE_LOCATION),
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             missing += Manifest.permission.POST_NOTIFICATIONS
         }
@@ -176,9 +194,11 @@ internal class PermissionCoordinator(
         // Android restricts it to the default dialer). READ_PHONE_STATE,
         // READ_CONTACTS and READ_CALL_LOG are all runtime-grantable.
 
-        val needed = missing.filter {
-            ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
-        }
+        // Location joins after the granted-filter: on API 31+ the pair is
+        // requested as a unit (policy), and filtering an already-granted
+        // coarse half back out would leave the fine-only request the
+        // platform ignores.
+        val needed = missing.filter { !isGranted(it) } + locationNeeded
         if (needed.isEmpty()) {
             markFirstRunComplete()
             execute(afterFirstRun())
@@ -219,6 +239,65 @@ internal class PermissionCoordinator(
         if (needed.isNotEmpty()) {
             launcher.launch(needed.toTypedArray())
         }
+    }
+
+    /**
+     * Re-ask precise foreground location (the coarse+fine pair on API 31+).
+     * The first-run batch is the only other ask, and declining or picking
+     * Approximate there used to leave the rider with no way back — in-app
+     * navigation then waited forever on GPS it could never receive.
+     * Wired to the map screen's permission status; granting precise is
+     * what makes the 1 s GPS fixes (and screen-off delivery via the
+     * location foreground-service type) actually arrive.
+     */
+    fun requestLocation() {
+        val needed = LocationPermissionPolicy.foregroundRequest(
+            sdkInt = Build.VERSION.SDK_INT,
+            fineGranted = isGranted(Manifest.permission.ACCESS_FINE_LOCATION),
+            coarseGranted = isGranted(Manifest.permission.ACCESS_COARSE_LOCATION),
+        )
+        if (needed.isNotEmpty()) {
+            launcher.launch(needed.toTypedArray())
+        }
+    }
+
+    /**
+     * Ask for background ("allow all the time") location — the separate,
+     * later ask the first-run comment always promised but nobody built.
+     * Without it, a background-started service loses the `location`
+     * foreground-service type (RideService degrades to connectedDevice)
+     * and screen-off GPS delivery stops, freezing guidance mid-route.
+     *
+     * API 29 shows the system dialog with the background choice. API 30+
+     * removed it: the request can only send the rider to this app's
+     * Settings page, where the choice lives — so that is what we do,
+     * rather than launching a request the platform silently drops.
+     * The result is re-read from the grant state on resume, never
+     * trusted from the dialog result.
+     */
+    fun requestBackgroundLocation() {
+        val foreground = isGranted(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val needed = LocationPermissionPolicy.backgroundRequest(
+            sdkInt = Build.VERSION.SDK_INT,
+            foregroundGranted = foreground,
+            backgroundGranted = isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        )
+        if (needed.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            openAppSettings()
+        } else {
+            launcher.launch(needed.toTypedArray())
+        }
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", activity.packageName, null),
+        )
+        runCatching { activity.startActivity(intent) }
+            .onFailure { Log.w(TAG, "could not open app settings: ${it.message}") }
     }
 
     fun saveState(outState: Bundle) {

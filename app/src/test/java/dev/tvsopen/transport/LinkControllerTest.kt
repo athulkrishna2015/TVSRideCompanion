@@ -19,6 +19,12 @@ import org.junit.Test
  * tests named "pinned"): wire timing and reconnect behaviour are frozen while
  * the code moves, and a test that encoded the intended behaviour instead would
  * have hidden a change. Every log string here is the device log's.
+ *
+ * Exception, 2026-12-17: the reconnect budget burning while CONNECTING and
+ * the mid-route give-up were rider-reported bugs (scooter off/on during a
+ * live route never auto-resumed). The tests that pinned that sequence were
+ * rewritten to the corrected behaviour and say so; "pinned" now marks only
+ * behaviour deliberately kept.
  */
 class LinkControllerTest {
 
@@ -174,65 +180,92 @@ class LinkControllerTest {
      * The device log after a drop, reproduced line for line.
      *
      * Retry 1 (t=5 s) finds the link DISCONNECTED and calls `connect`, which
-     * starts a GATT connect and leaves the transport CONNECTING. Because it is
-     * not CONNECTED when `connect` returns, the retry restores the counter and
-     * re-arms at once: "unexpected drop; reconnect 2/10" is logged with no
-     * second drop. Only then does the new link's collector run and log
-     * "state -> CONNECTING". Retry 2 (t=15 s) finds the transport still
-     * CONNECTING (the watchdog is 15 s, so it fires at t=20 s), and `connect`
-     * takes the linkActive branch: same address and model, so "already
-     * active; keeping it" and no GATT call. Still not CONNECTED, so it re-arms
-     * again: "reconnect 3/10 in 20000ms".
+     * starts a GATT connect and leaves the transport CONNECTING. The retry
+     * does NOT re-arm while CONNECTING (behaviour changed 2026-12-17: the
+     * old code re-armed at once — "reconnect 2/10" with no second drop —
+     * and burned half the budget on "already active" no-ops while the
+     * watchdog was still pending, giving up ~10 min after a power-off).
+     * The next retry is driven by the watchdog's DISCONNECTED transition
+     * through the state collector, as the log below shows.
      */
     @Test
-    fun `pinned - the device log sequence after a drop`() {
+    fun `the device log sequence after a drop`() {
         droppedLink()
         sched.advanceBy(5_000)
-        sched.advanceBy(10_000)
         assertEquals(
             listOf(
                 "0 D: state -> DISCONNECTED",
                 "0 I: unexpected drop; reconnect 1/10 in 5000ms",
                 "5000 I: connecting to Ntorq 125 Race at $a",
-                "5000 I: unexpected drop; reconnect 2/10 in 10000ms",
                 "5000 D: state -> CONNECTING",
-                "15000 I: connection to requested cluster already active; keeping it",
-                "15000 I: unexpected drop; reconnect 3/10 in 20000ms",
             ),
             host.timedLogs,
         )
         assertEquals("one real GATT attempt so far", listOf(a, a), transport.connects)
-        assertEquals(listOf(35_000L), sched.pendingTimerDueTimes())
+        assertEquals("no retry re-armed while CONNECTING", emptyList<Long>(), sched.pendingTimerDueTimes())
+        // The 15 s watchdog ends the attempt; the collector re-arms at 2/10.
+        transport.connectTimeout()
+        sched.runCurrent()
+        assertEquals(
+            "I: unexpected drop; reconnect 2/10 in 10000ms",
+            host.timedLogs.last(),
+        )
+        assertEquals(listOf(15_000L), sched.pendingTimerDueTimes())
     }
 
     @Test
-    fun `pinned - a link stuck CONNECTING retries on the full backoff then gives up`() {
+    fun `a link stuck CONNECTING does not burn the budget - watchdog-driven retries then give up`() {
+        // Behaviour changed 2026-12-17 (was pinned: every retry re-armed
+        // while CONNECTING, 9 of 10 attempts were "already active" no-ops,
+        // and give-up landed ~10 min after the drop). Now each retry is a
+        // real GATT attempt; the watchdog's DISCONNECTED drives the next.
         droppedLink()
-        sched.advanceBy(1_000_000)
-        val retries = host.timedLogs.filter { "unexpected drop" in it || "giving up" in it }
+        repeat(10) {
+            sched.advanceBy(61_000) // fire the pending retry (<= 60 s backoff)
+            transport.connectTimeout() // 15 s watchdog ends this attempt
+            sched.runCurrent()
+        }
+        val retries = host.timedLogs.filter { "unexpected drop" in it }
         assertEquals(
             listOf(
-                "0 I: unexpected drop; reconnect 1/10 in 5000ms",
-                "5000 I: unexpected drop; reconnect 2/10 in 10000ms",
-                "15000 I: unexpected drop; reconnect 3/10 in 20000ms",
-                "35000 I: unexpected drop; reconnect 4/10 in 40000ms",
-                "75000 I: unexpected drop; reconnect 5/10 in 60000ms",
-                "135000 I: unexpected drop; reconnect 6/10 in 60000ms",
-                "195000 I: unexpected drop; reconnect 7/10 in 60000ms",
-                "255000 I: unexpected drop; reconnect 8/10 in 60000ms",
-                "315000 I: unexpected drop; reconnect 9/10 in 60000ms",
-                "375000 I: unexpected drop; reconnect 10/10 in 60000ms",
-                "435000 W: giving up after 10 reconnect attempts",
+                "reconnect 1/10 in 5000ms",
+                "reconnect 2/10 in 10000ms",
+                "reconnect 3/10 in 20000ms",
+                "reconnect 4/10 in 40000ms",
+                "reconnect 5/10 in 60000ms",
+                "reconnect 6/10 in 60000ms",
+                "reconnect 7/10 in 60000ms",
+                "reconnect 8/10 in 60000ms",
+                "reconnect 9/10 in 60000ms",
+                "reconnect 10/10 in 60000ms",
             ),
-            retries,
+            retries.map { it.substringAfter("unexpected drop; ") },
         )
+        assertEquals("W: giving up after 10 reconnect attempts", host.timedLogs.last().substringAfter(' '))
         assertEquals(
-            "retries 2-10 only re-confirm the CONNECTING link",
-            9,
+            "no attempt wasted on an already-active link",
+            0,
             host.events.count { it == "I: connection to requested cluster already active; keeping it" },
         )
-        assertEquals(listOf(a, a), transport.connects)
+        assertEquals("initial connect plus ten real retries", 11, transport.connects.size)
         assertEquals(emptyList<Long>(), sched.pendingTimerDueTimes())
+    }
+
+    @Test
+    fun `a live route keeps reconnect attempts running past the ten-attempt limit`() {
+        // Rider-reported 2026-12-17: scooter off/on mid-route never resumed
+        // because the budget had given up while the cluster was off.
+        droppedLink()
+        host.navigationActiveFlag = true
+        transport.refuseConnect = true
+        sched.advanceBy(1_000_000)
+        assertFalse(host.timedLogs.any { "giving up" in it })
+        assertTrue(host.timedLogs.any { "route still live; continuing reconnect attempts" in it })
+        assertTrue("attempts continue past ten", transport.connects.size > 11)
+        // Ending the route restores the give-up at the next exhaustion.
+        host.navigationActiveFlag = false
+        sched.advanceBy(61_000)
+        assertTrue(host.timedLogs.any { "giving up after 10 reconnect attempts" in it })
     }
 
     @Test
@@ -250,16 +283,18 @@ class LinkControllerTest {
     }
 
     /**
-     * A retry keeps its handle until it fires, so while one is waiting the
-     * "already pending" guard holds: a DISCONNECTED from the 15 s connect
-     * watchdog does not start a second, parallel retry chain. (Before
-     * 2026-12-15 the retry cleared its handle as it started waiting, and the
-     * watchdog started a second chain that shared the counter.)
+     * While an attempt is CONNECTING no retry is pending: the watchdog's
+     * DISCONNECTED transition re-arms exactly one retry through the state
+     * collector — never a parallel chain. (Before 2026-12-17 the retry
+     * re-armed itself while CONNECTING and the watchdog started a second
+     * chain sharing the counter; the chains are gone, the single-chain
+     * property remains.)
      */
     @Test
-    fun `a connect watchdog during a pending retry does not start a second retry chain`() {
+    fun `a connect watchdog after a retry re-arms once from the DISCONNECTED transition`() {
         droppedLink()
-        sched.advanceTo(15_000) // retry 1 at 5 s, retry 2 "keeping it" at 15 s, retry 3 due 35 s
+        sched.advanceTo(5_000) // retry 1 connects and stays CONNECTING; nothing pending
+        assertEquals(emptyList<Long>(), sched.pendingTimerDueTimes())
         host.clear()
         sched.advanceTo(20_000)
         transport.connectTimeout() // 15 s after retry 1's GATT connect
@@ -269,11 +304,12 @@ class LinkControllerTest {
                 "publish DISCONNECTED $a",
                 "D: state -> DISCONNECTED",
                 "link#2 disconnected",
+                "I: unexpected drop; reconnect 2/10 in 10000ms",
             ),
             host.events,
         )
         host.clear()
-        sched.advanceTo(35_000) // retry 3 runs on the original schedule
+        sched.advanceTo(30_000) // retry 2 runs on the watchdog-driven schedule
         assertTrue(host.events.contains("I: connecting to Ntorq 125 Race at $a"))
         assertEquals(listOf(a, a, a), transport.connects)
     }
@@ -281,9 +317,9 @@ class LinkControllerTest {
     // ---- when the attempt counter resets ----
 
     @Test
-    fun `pinned - the counter resets when the collector sees CONNECTED and a pending retry then no-ops`() {
+    fun `the counter resets when the collector sees CONNECTED and a pending retry then no-ops`() {
         droppedLink()
-        sched.advanceTo(5_000) // retry 1 connects; retry 2 pending for 15 s
+        sched.advanceTo(5_000) // retry 1 connects; nothing re-armed while CONNECTING
         sched.advanceTo(6_000)
         transport.gattConnected() // GATT-level connect, before service discovery
         sched.runCurrent()
@@ -299,24 +335,23 @@ class LinkControllerTest {
     /**
      * The counter resets at the GATT connect, so a cluster that accepts the
      * connect and then drops (say, before service discovery completes) counts
-     * from 1 again. The drop does not start a second chain beside the retry
-     * already waiting: that retry, scheduled before the connect, runs alone.
+     * from 1 again, and its drop schedules the next retry from there.
      */
     @Test
-    fun `a connect that drops again does not run a second chain beside the waiting retry`() {
+    fun `a connect that drops again retries from the reset counter`() {
         droppedLink()
-        sched.advanceTo(5_000) // retry 1; retry 2 due 15 s
+        sched.advanceTo(5_000) // retry 1 connecting (no re-arm while CONNECTING)
         sched.advanceTo(6_000)
         transport.gattConnected()
         sched.runCurrent()
         sched.advanceTo(7_000)
         transport.drop()
         sched.runCurrent()
-        sched.advanceTo(15_000)
+        sched.advanceTo(12_000)
         assertEquals(
             listOf(
-                "15000 I: connecting to Ntorq 125 Race at $a",
-                "15000 I: unexpected drop; reconnect 1/10 in 5000ms",
+                "7000 I: unexpected drop; reconnect 1/10 in 5000ms",
+                "12000 I: connecting to Ntorq 125 Race at $a",
             ),
             host.timedLogs.filter { it.split(' ')[0].toLong() >= 7_000 && " I: " in it },
         )
@@ -326,12 +361,15 @@ class LinkControllerTest {
     @Test
     fun `a user connect to the same cluster while a retry is CONNECTING does not reset the counter`() {
         droppedLink()
-        sched.advanceTo(5_000) // retry 1 connecting; 2/10 pending
+        sched.advanceTo(5_000) // retry 1 connecting; budget untouched
         host.clear()
         assertTrue(link.connect(a, race))
         assertEquals(listOf("I: connection to requested cluster already active; keeping it"), host.events)
         sched.advanceTo(15_000)
-        assertEquals("I: unexpected drop; reconnect 3/10 in 20000ms", host.events.last())
+        assertEquals("no re-arm while CONNECTING", listOf("I: connection to requested cluster already active; keeping it"), host.events)
+        transport.connectTimeout()
+        sched.runCurrent()
+        assertEquals("I: unexpected drop; reconnect 2/10 in 10000ms", host.events.last())
     }
 
     // ---- deliberate disconnect ----
@@ -496,7 +534,7 @@ class LinkControllerTest {
     @Test
     fun `a retry for a cluster that is no longer the target does nothing`() {
         droppedLink()
-        sched.advanceTo(5_000) // retry 1 connecting to a; retry 2 due 15 s
+        sched.advanceTo(5_000) // retry 1 connecting to a (no re-arm while CONNECTING)
         transport.connectTimeout()
         sched.runCurrent()
         assertTrue(link.connect(b, race)) // a was DISCONNECTED: fresh connect to b

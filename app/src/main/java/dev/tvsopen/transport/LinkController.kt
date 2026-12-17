@@ -116,6 +116,14 @@ internal interface LinkHost {
     /** The connection state the UI currently shows (`Session.connection`). */
     fun publishedState(): ConnectionState
     fun notify(text: String)
+    /**
+     * True while a navigation route is live on the phone. An exhausted
+     * reconnect budget does not give up then: the rider is mid-route and a
+     * scooter power cycle (fuel stop, errand) must resume by itself when
+     * the cluster comes back, however long the gap. Default false keeps
+     * test fakes on the official give-up behaviour.
+     */
+    fun navigationActive(): Boolean = false
     /** `bridge?.stopKeepalive(); bridge?.stopNavigation()` on the current bridge. */
     fun stopBridgeLoops()
     fun releaseWakeLock()
@@ -322,8 +330,20 @@ internal class LinkController(
         if (tearingDown || switchingConnection) return
         if (reconnectJob?.isActive == true) return
         if (ReconnectPolicy.isExhausted(reconnectAttempt)) {
-            log.w("giving up after ${ReconnectPolicy.MAX_ATTEMPTS} reconnect attempts")
-            return
+            // Mid-route the give-up is wrong (rider-reported 2026-12-17:
+            // scooter off/on during a live route never resumed, because
+            // the ten attempts had burned out while the cluster was off).
+            // Keep retrying at the 60 s cap for as long as navigation is
+            // live; the counter pins at the last rung so each cycle logs
+            // and waits the same. Deliberate disconnect (tearingDown)
+            // never reaches here, and ending the route restores give-up.
+            if (host.navigationActive()) {
+                log.i("route still live; continuing reconnect attempts")
+                reconnectAttempt = ReconnectPolicy.MAX_ATTEMPTS - 1
+            } else {
+                log.w("giving up after ${ReconnectPolicy.MAX_ATTEMPTS} reconnect attempts")
+                return
+            }
         }
         val attempt = reconnectAttempt
         reconnectAttempt++
@@ -340,17 +360,33 @@ internal class LinkController(
             if (reconnectJob == self) reconnectJob = null
             // The rider picked another cluster since this was scheduled.
             if (!address.equals(lastAddress, ignoreCase = true) || model != lastModel) return@launchDelayed
-            if (transport?.state?.value == ConnectionState.CONNECTED) return@launchDelayed
+            // An attempt already in flight (ours from a user connect, or
+            // this retry's own earlier fire) owns the next decision: its
+            // DISCONNECTED transition re-arms via the state collector.
+            // Re-arming here, while CONNECTING, burned half the budget on
+            // "already active" no-ops — the device log shows "connecting"
+            // immediately followed by "reconnect 2/10" — and gave up ten
+            // minutes after a power-off with the cluster still off
+            // (2026-12-17). Only an attempt that never started re-arms here.
+            val inFlight = transport?.state?.value
+            if (inFlight == ConnectionState.CONNECTED || inFlight == ConnectionState.CONNECTING) {
+                return@launchDelayed
+            }
             val attemptBefore = reconnectAttempt
             connect(address, model)
             // connect() clears the counter for a deliberate new link. This was
-            // a retry, so restore the escalated value or every retry fires
-            // after 5 s and the give-up limit is never reached. Re-arm when a
-            // reconnect could not even start — otherwise retrying stops dead.
-            if (transport?.state?.value != ConnectionState.CONNECTED) {
-                reconnectAttempt = attemptBefore
-                if (!tearingDown) scheduleReconnect(address, model)
+            // a retry, so restore the escalated value in every outcome or
+            // every retry fires after 5 s and the give-up limit is never
+            // reached. (A CONNECTED collector sighting resets it properly.)
+            reconnectAttempt = attemptBefore
+            // Re-arm only when the attempt could not even start (still
+            // DISCONNECTED): CONNECTING/CONNECTED belong to the state
+            // collector now — its DISCONNECTED transition re-arms.
+            val after = transport?.state?.value
+            if (after == ConnectionState.CONNECTING || after == ConnectionState.CONNECTED) {
+                return@launchDelayed
             }
+            if (!tearingDown) scheduleReconnect(address, model)
         }
     }
 

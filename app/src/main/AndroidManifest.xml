@@ -98,9 +98,14 @@
     <!-- CompanionDeviceManager.associate() throws without this declaration
          ("Must declare uses-feature android.software.companion_device_setup"),
          which silently broke presence-based auto-connect: the More switch
-         read On while every association attempt was refused. required=false
-         keeps the app installable on devices without CDM. -->
-    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+         read On while every association attempt was refused. required must
+         stay true (the default): Android 15's hasSystemFeature(feature, pkg)
+         check treats required=false as "not declared" and associate() was
+         still refused on the rider's phone 2026-12-17 despite this line
+         being present — with it, presence wake-up never fired and a
+         scooter power cycle mid-route could not auto-resume. Devices
+         without CDM cannot install; that is the accepted trade. -->
+    <uses-feature android:name="android.software.companion_device_setup" />
 
     <application
         android:name=".TvsApp"

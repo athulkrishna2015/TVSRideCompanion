@@ -13,7 +13,11 @@
 
 package dev.tvsopen.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
@@ -31,6 +35,7 @@ import dev.tvsopen.nav.maps.offRouteM
 import dev.tvsopen.nav.maps.progressAt
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.session.HudState
+import dev.tvsopen.ui.app.LocationPermissionPolicy
 import dev.tvsopen.session.Session
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -79,6 +84,17 @@ internal sealed class NavStatus(val text: String) {
     data object WaitingForGps : NavStatus("Waiting for GPS fix — turn Location on if this stays")
     data object Ready : NavStatus("Search a destination to start")
     data object LocationPermissionNeeded : NavStatus("Location permission needed for in-app navigation")
+
+    /**
+     * Foreground location is granted but background is not: guidance can
+     * freeze with the screen off (the OEM stops GPS delivery and the
+     * location-typed foreground service degrades). Alert so the chip —
+     * and its action — stay visible while navigating.
+     */
+    data object BackgroundLocationNeeded :
+        NavStatus("Allow background location so guidance keeps running with the screen off") {
+        override val isAlert get() = true
+    }
     data class LocationUnavailable(val message: String?) : NavStatus("Location unavailable: $message")
     data object Searching : NavStatus("Searching…")
     data object PlaceNotFound : NavStatus("Place not found")
@@ -247,6 +263,12 @@ internal class MapNavViewModel(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Waits between engine ticks; tests replace it and call [onTick]. */
     private val tickDelay: suspend () -> Unit = { delay(TICK_INTERVAL_MS) },
+    /**
+     * True when a foreground location grant exists but background does
+     * not (API 29+ capability — see LocationPermissionPolicy). Production
+     * supplies the real check; tests default to "nothing missing".
+     */
+    private val backgroundLocationMissing: () -> Boolean = { false },
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + context)
@@ -300,19 +322,31 @@ internal class MapNavViewModel(
      * configuration change finds everything already running.
      */
     fun onScreenShown() {
-        if (active) return
-        active = true
-        _state.value = MapNavUiState(
-            // Older builds recorded dropped pins as recents; don't show those.
-            recents = recentsStore.load().filter { !it.startsWith("$DROPPED_PIN|") }.distinct(),
-        )
-        voice = newAnnouncer()
-        try {
-            location.start(::onFix)
-        } catch (e: SecurityException) {
-            setStatus(NavStatus.LocationPermissionNeeded)
-        } catch (e: Exception) {
-            setStatus(NavStatus.LocationUnavailable(e.message))
+        if (!active) {
+            active = true
+            _state.value = MapNavUiState(
+                // Older builds recorded dropped pins as recents; don't show those.
+                recents = recentsStore.load().filter { !it.startsWith("$DROPPED_PIN|") }.distinct(),
+            )
+            voice = newAnnouncer()
+            startLocation()
+        } else {
+            // Re-entry after a permission detour (system dialog or the
+            // Settings page the background ask opens): retry instead of
+            // staying parked on the permission status forever — the old
+            // idempotent guard made the first denial permanent for this
+            // screen visit. The live route/state is NOT reset here.
+            when (_state.value.status) {
+                NavStatus.LocationPermissionNeeded -> {
+                    if (startLocation()) setStatus(NavStatus.WaitingForGps)
+                }
+                NavStatus.BackgroundLocationNeeded -> {
+                    if (!backgroundLocationMissing()) {
+                        setStatus(NavStatus.Navigating(_state.value.destLabel))
+                    }
+                }
+                else -> Unit
+            }
         }
         val last = try {
             location.lastKnown()
@@ -324,6 +358,18 @@ internal class MapNavViewModel(
                 if (it.myLoc != null) it else it.copy(myLoc = last, status = readyIfWaiting(it.status))
             }
         }
+    }
+
+    /** Start GPS delivery; false (with status set) when permission/provider blocks it. */
+    private fun startLocation(): Boolean = try {
+        location.start(::onFix)
+        true
+    } catch (e: SecurityException) {
+        setStatus(NavStatus.LocationPermissionNeeded)
+        false
+    } catch (e: Exception) {
+        setStatus(NavStatus.LocationUnavailable(e.message))
+        false
     }
 
     /**
@@ -616,7 +662,14 @@ internal class MapNavViewModel(
                         routeIdx = 0,
                         navigating = true,
                         searchOpen = false,
-                        status = NavStatus.Navigating(it.destLabel),
+                        // Background missing: say so (chip stays up as an
+                        // alert, with the action to grant it) instead of
+                        // freezing silently at the first screen-off.
+                        status = if (backgroundLocationMissing()) {
+                            NavStatus.BackgroundLocationNeeded
+                        } else {
+                            NavStatus.Navigating(it.destLabel)
+                        },
                     )
                 }
             } catch (e: CancellationException) {
@@ -701,6 +754,17 @@ internal class MapNavViewModel(
                             override fun maybeAnnounce(p: NavProgress) = guide.maybeAnnounce(p)
                             override fun shutdown() = guide.shutdown()
                         }
+                    },
+                    backgroundLocationMissing = {
+                        fun granted(permission: String) =
+                            ContextCompat.checkSelfPermission(app, permission) ==
+                                PackageManager.PERMISSION_GRANTED
+                        LocationPermissionPolicy.backgroundRequest(
+                            sdkInt = Build.VERSION.SDK_INT,
+                            foregroundGranted = granted(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                                granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+                            backgroundGranted = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+                        ).isNotEmpty()
                     },
                 )
             }

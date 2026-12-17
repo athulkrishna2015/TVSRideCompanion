@@ -92,6 +92,10 @@ class RideService : android.app.Service() {
             Session.onConnection(state, model, address)
         }
         override fun publishedState(): ConnectionState = Session.connection.value.state
+        // A live route keeps reconnect attempts running past the official
+        // ten (see LinkController.scheduleReconnect): scooter off/on
+        // mid-route must resume by itself, however long the gap.
+        override fun navigationActive(): Boolean = Session.hud.value.active
         override fun notify(text: String) { this@RideService.notify(text) }
         override fun stopBridgeLoops() {
             bridge?.stopKeepalive()

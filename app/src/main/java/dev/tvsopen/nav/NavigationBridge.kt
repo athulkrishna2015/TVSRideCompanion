@@ -48,8 +48,13 @@ data class HudState(
  * The cluster firmware renders the distance-to-turn integer itself on line 1
  * next to the arrow (live console capture, 2026-12-16). Only one line of
  * free text remains — 12 characters on the Ntorq, 17 on the Jupiter — so
- * that line carries the countdown phrase, sharing slots with the rolling
- * street name while the turn is far, instead of both competing at once.
+ * that line carries the countdown phrase inside 1 km of the turn and the
+ * rolling street name beyond it ([planNavTick] decides per tick), instead
+ * of both competing at once. The street window advances on every street
+ * send at the control cadence, so a long place name scrolls at roughly
+ * a character per 1.5 s instead of the 6 s the old phrase/street
+ * alternation gave it — slow enough that the tail never arrived before
+ * the turn, and the name read as clipped (rider-reported 2026-12-17).
  */
 // Three of the seven parameters are loop intervals with production defaults,
 // there only so a test can run the loops without real time.
@@ -64,7 +69,11 @@ class NavigationBridge(
     // waiting on the protocol's real cadence. Production passes none of them:
     // the defaults are the values on the wire and must not change.
     val controlIntervalMs: Long = 1500,
-    val textSwapIntervalMs: Long = 3000,
+    // One-row text cadence. Production was 3000 ms when the one line
+    // alternated phrase/street; the street window now owns its ticks
+    // outright beyond 1 km, so the text cadence matches the control
+    // cadence and the rolling window advances every 1.5 s.
+    val textSwapIntervalMs: Long = 1500,
     val pingIntervalMs: Long = 2000,
 ) {
 
@@ -142,11 +151,10 @@ class NavigationBridge(
             return
         }
         if (controlJob?.isActive == true) return
-        var showingMetrics = false
         // The control frame is a liveness signal the cluster expects roughly
-        // every 1.5 s. Alternating a single line runs on the slower text cadence
-        // by design, but once both rows go out together there is no reason to
-        // wait for it — so the two-row path holds the control cadence instead.
+        // every 1.5 s. The two-row path holds the control cadence; the
+        // one-row path holds the text cadence, which production now also
+        // sets to 1.5 s so the rolling street window keeps pace.
         var lastTwoRows = false
         // True while the cluster may still be showing a step we sent, so the
         // end-of-route frames go out once when the instruction clears.
@@ -174,7 +182,6 @@ class NavigationBridge(
                         lastStreetKey = lastStreetKey,
                         lastPictogramName = lastPictogramName,
                     ),
-                    showingMetrics = showingMetrics,
                     driver = driver,
                     firstRowChars = firstTextRowChars,
                     secondRowChars = secondTextRowChars,
@@ -227,8 +234,11 @@ class NavigationBridge(
                         } else {
                             val sent = tick.primaryText?.let { ble.write(it) } == true
                             if (sent) {
-                                if (showingMetrics) streetTick++ else maneuverTick++
-                                showingMetrics = !showingMetrics
+                                // Advance the window whose line went out: the
+                                // street window moves on every street send, so
+                                // past 1 km a long place name scrolls each tick
+                                // instead of every other one.
+                                if (tick.primaryIsStreet) streetTick++ else maneuverTick++
                             } else {
                                 _hud.update { it.copy(lastError = "nav text frame not written") }
                             }

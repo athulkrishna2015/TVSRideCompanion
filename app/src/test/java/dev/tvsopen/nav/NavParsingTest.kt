@@ -282,7 +282,7 @@ class NavParsingTest {
         // countdown phrase carries the instruction on the text line.
         val line2 = instruction.streetLine()
         assertTrue("line 2 must be blank without a street, was: $line2", line2.isEmpty())
-        assertEquals("IN 2320M LFT", instruction.countdownLine(maxChars = RowChars.NTORQ_LINE_2))
+        assertEquals("LFT<- 2320M", instruction.countdownLine(maxChars = RowChars.NTORQ_LINE_2))
     }
 
     @Test

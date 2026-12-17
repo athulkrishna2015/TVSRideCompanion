@@ -67,6 +67,8 @@ object NavShortCodes {
         ci("\\btake\\s+u-turn\\b") to "UTN",
         ci("\\bu-turn\\b") to "UTN",
         ci("\\bu\\s+turn\\b") to "UTN",
+        // OSM's word for the same manoeuvre (turn=reverse).
+        ci("\\breverse\\b") to "UTN",
         ci("\\bturn\\s+sharp\\s+left\\b") to "SHL",
         ci("\\bsharp\\s+left\\b") to "SHL",
         ci("\\bturn\\s+sharp\\s+right\\b") to "SHR",
@@ -79,9 +81,15 @@ object NavShortCodes {
         ci("\\bturn\\s+slight\\s+left\\b") to "SLF",
         ci("\\bslight\\s+left\\b") to "SLF",
         ci("\\bkeep\\s+left\\b") to "SLF",
+        // "Bear/slide left" is the same slight manoeuvre in other
+        // providers' wording (OSM turn=slide_left; fork signage).
+        ci("\\bbear\\s+left\\b") to "SLF",
+        ci("\\bslide\\s+left\\b") to "SLF",
         ci("\\bturn\\s+slight\\s+right\\b") to "SRG",
         ci("\\bslight\\s+right\\b") to "SRG",
         ci("\\bkeep\\s+right\\b") to "SRG",
+        ci("\\bbear\\s+right\\b") to "SRG",
+        ci("\\bslide\\s+right\\b") to "SRG",
         ci("\\bturn\\s+left\\b") to "LFT",
         ci("\\bturn\\s+right\\b") to "RGT",
         // Spanish phrases before the single-word fillers, so "muy a la
@@ -137,6 +145,10 @@ object NavShortCodes {
         ci("\\bdestination\\b") to "DEST",
         ci("\\bwaypoint\\b") to "WPT",
         ci("\\bdepart\\b") to "DPR",
+        ci("\\bhead\\s+northeast\\b") to "NE",
+        ci("\\bhead\\s+southeast\\b") to "SE",
+        ci("\\bhead\\s+southwest\\b") to "SW",
+        ci("\\bhead\\s+northwest\\b") to "NW",
         ci("\\bhead\\s+north\\b") to "N",
         ci("\\bhead\\s+south\\b") to "S",
         ci("\\bhead\\s+east\\b") to "E",
@@ -220,22 +232,20 @@ object NavShortCodes {
     // sanitiser keeps (letters, space, +-<>^), because anything else folds to
     // a space on the wire and the arrow would vanish.
     fun asciiArrow(pictogram: Int?): String = when (pictogram) {
-        PictogramId.SHARP_LEFT -> "<<"
+        PictogramId.SHARP_LEFT, PictogramId.SHARP_LEFT_AT_JUNCTION -> "<<"
         PictogramId.TURN_LEFT,
         PictogramId.TAKE_NEXT_LEFT,
         PictogramId.LEFT_AT_JUNCTION,
         PictogramId.LEFT_AT_FORK,
-        PictogramId.SHARP_LEFT_AT_JUNCTION,
         PictogramId.TAKE_LEFT_AT_JUNCTION,
         PictogramId.CONTINUE_LEFT,
         PictogramId.LEFT_AFTER_RIGHT_CURVE -> "<-"
         PictogramId.SLIGHT_LEFT -> "<"
-        PictogramId.SHARP_RIGHT -> ">>"
+        PictogramId.SHARP_RIGHT, PictogramId.SHARP_RIGHT_AT_JUNCTION -> ">>"
         PictogramId.TURN_RIGHT,
         PictogramId.TAKE_NEXT_RIGHT,
         PictogramId.RIGHT_AT_JUNCTION,
         PictogramId.RIGHT_AT_FORK,
-        PictogramId.SHARP_RIGHT_AT_JUNCTION,
         PictogramId.TAKE_RIGHT_AT_JUNCTION,
         PictogramId.CONTINUE_RIGHT,
         PictogramId.RIGHT_AFTER_LEFT_CURVE -> "->"
@@ -263,27 +273,29 @@ object NavShortCodes {
         PictogramId.ROUNDABOUT_EXIT_225,
         PictogramId.ROUNDABOUT_EXIT_270,
         PictogramId.ROUNDABOUT_EXIT_315 -> "O"
+        // Ferries and destination have no wire-safe ASCII glyph in the
+        // sanitiser's kept set (+-<>^ and alphanumerics); the action token
+        // (FRY/DEST) carries those lines on its own.
+        PictogramId.TAKE_FERRY, PictogramId.LEAVE_FERRY, PictogramId.DESTINATION -> ""
         else -> ""
     }
 
     // Unicode arrow for the phone UI, where the full glyph set renders.
     fun uiArrow(pictogram: Int?): String = when (pictogram) {
-        PictogramId.SHARP_LEFT -> "\u293C"
+        PictogramId.SHARP_LEFT, PictogramId.SHARP_LEFT_AT_JUNCTION -> "\u293C"
         PictogramId.TURN_LEFT,
         PictogramId.TAKE_NEXT_LEFT,
         PictogramId.LEFT_AT_JUNCTION,
         PictogramId.LEFT_AT_FORK,
-        PictogramId.SHARP_LEFT_AT_JUNCTION,
         PictogramId.TAKE_LEFT_AT_JUNCTION,
         PictogramId.CONTINUE_LEFT,
         PictogramId.LEFT_AFTER_RIGHT_CURVE -> "\u2190"
         PictogramId.SLIGHT_LEFT -> "\u21B0"
-        PictogramId.SHARP_RIGHT -> "\u21C9"   // sharp right (was an up arrow)
+        PictogramId.SHARP_RIGHT, PictogramId.SHARP_RIGHT_AT_JUNCTION -> "\u21C9"   // sharp right (was an up arrow)
         PictogramId.TURN_RIGHT,
         PictogramId.TAKE_NEXT_RIGHT,
         PictogramId.RIGHT_AT_JUNCTION,
         PictogramId.RIGHT_AT_FORK,
-        PictogramId.SHARP_RIGHT_AT_JUNCTION,
         PictogramId.TAKE_RIGHT_AT_JUNCTION,
         PictogramId.CONTINUE_RIGHT,
         PictogramId.RIGHT_AFTER_LEFT_CURVE -> "\u2192"

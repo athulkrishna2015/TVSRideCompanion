@@ -36,8 +36,16 @@ internal data class NavTickState(
 private val NUMBER_RUN = Regex("\\d[\\d.,]*")
 private val SPACE_RUN = Regex("\\s+")
 
-/** Beyond this distance to the turn, the street name may take the text line's slot. */
-private const val STREET_SLOT_MIN_M = 300
+/**
+ * The countdown phrase ("LFT<- 500M") owns the text line only inside this
+ * distance to the turn. At or beyond it the street name takes the line and
+ * scrolls: the firmware line already shows the distance integer beside the
+ * pictogram, so repeating a kilometre-plus countdown in words adds nothing
+ * (rider-reported 2026-12-17: "only say in 500m turn left like that for
+ * less than 1000m", after a photo showing "IN 1035M RGT" dominating the
+ * line while the street name was clipped behind it).
+ */
+private const val IN_PHRASE_MAX_M = 1000
 
 /**
  * Identity of one rolling line, stable across provider reposts of the
@@ -88,20 +96,29 @@ internal sealed interface NavTick {
         val pictogram: ByteArray?,
         /**
          * `0x5B 0x4F`, the one free-text line: the countdown phrase, or
-         * (far from the turn, on its slots) the street window. With one
-         * row, the phrase and street alternate by [showingMetrics].
+         * (at/over [IN_PHRASE_MAX_M] metres, one-row only) the rolling
+         * street window. Which line went out decides which rolling
+         * counter the loop advances, so the street window moves on
+         * every street send instead of every other tick.
          */
         val primaryText: ByteArray?,
         /** `0x5B 0x50`, the street line. Only built when [twoRows]. */
         val secondaryText: ByteArray?,
+        /** One-row only: the primary line carried the street, not the phrase. */
+        val primaryIsStreet: Boolean = false,
     ) : NavTick
 }
 
 /**
  * Decide one tick.
  *
- * [showingMetrics] only matters on the one-row path: false sends the maneuver
- * line, true the street line. The loop flips it after each successful send.
+ * Which line the one free-text row carries is decided here from the live
+ * distance: inside [IN_PHRASE_MAX_M] the countdown phrase, at/over it the
+ * rolling street window. (This used to alternate by a loop-owned flip flag,
+ * which put the street on half the slots at every distance — including
+ * metres from the turn — and advanced the street window once per two
+ * ticks, so a long place name scrolled at 1 char per 6 s and read as
+ * clipped on the cluster.)
  */
 // Every input is a parameter on purpose: the planner is pure, so a test can
 // state the whole situation of one tick without a link or a loop.
@@ -109,21 +126,19 @@ internal sealed interface NavTick {
 internal fun planNavTick(
     step: NavInstruction?,
     state: NavTickState,
-    showingMetrics: Boolean,
     driver: ProtocolDriver,
     firstRowChars: Int,
     secondRowChars: Int,
 ): NavTick = when {
     step == null -> NavTick.Idle
     step.distanceMeters < 0 -> NavTick.AwaitingDistance
-    else -> planSend(step, state, showingMetrics, driver, firstRowChars, secondRowChars)
+    else -> planSend(step, state, driver, firstRowChars, secondRowChars)
 }
 
 @Suppress("LongParameterList") // the same inputs as planNavTick, minus the early cases
 private fun planSend(
     step: NavInstruction,
     state: NavTickState,
-    showingMetrics: Boolean,
     driver: ProtocolDriver,
     firstRowChars: Int,
     secondRowChars: Int,
@@ -154,14 +169,16 @@ private fun planSend(
     // channel `0x5B 0x50` was never observed rendering on the Ntorq 125
     // Race; it is still sent for clusters that do render it. So the
     // primary text must carry a complete instruction on its own: the
-    // official-style countdown phrase ("IN 200M LFT" … "LFT NOW"), rebuilt
+    // official-style countdown phrase ("LFT<- 200M" … "LFT<- NOW"), rebuilt
     // from the live distance each tick.
     //
     // Place names share that one line only while the turn is far away:
-    // past [STREET_SLOT_MIN_M] the primary alternates phrase / street
-    // window, so a long name scrolls into view across successive slots
-    // instead of being clipped behind an arrow and an ETA suffix. Near
-    // the turn the phrase always wins — it is the half the rider acts on.
+    // at/over [IN_PHRASE_MAX_M] the primary alternates phrase / street
+    // window (two rows) or carries the street outright (one row), so a
+    // long name scrolls into view across successive sends instead of
+    // being clipped behind an arrow and an ETA suffix. Inside that
+    // distance the phrase always wins — it is the half the rider acts on,
+    // and the firmware distance integer beside it covers the far field.
     val phrase = step.countdownLine(firstRowChars)
     val street = step.streetLine(secondRowChars, streetTick)
     val twoRows = driver.buildNavTextSecondary(nav.copy(streetName = phrase)) != null &&
@@ -183,18 +200,23 @@ private fun planSend(
 
     val primaryText: ByteArray?
     val secondaryText: ByteArray?
+    var primaryIsStreet = false
     if (twoRows) {
         // Two ticks of phrase, two of street, while far from the turn.
         // maneuverTick advances once per sent primary frame; a reset
         // (new instruction) restarts on the phrase, which is what a new
         // turn should lead with.
-        val streetSlot = step.distanceMeters > STREET_SLOT_MIN_M &&
+        val streetSlot = step.distanceMeters >= IN_PHRASE_MAX_M &&
             (maneuverTick / 2) % 2 == 1
         val primaryLine = if (streetSlot) street else phrase
         primaryText = driver.buildNavText(nav.copy(streetName = primaryLine))
         secondaryText = driver.buildNavTextSecondary(nav.copy(streetName = street))
     } else {
-        val line = if (showingMetrics) street else phrase
+        // One row (production Ntorq): at/over the phrase limit the street
+        // window owns the line and advances every tick; a blank street
+        // falls back to the phrase rather than blanking the cluster.
+        primaryIsStreet = step.distanceMeters >= IN_PHRASE_MAX_M && street.isNotBlank()
+        val line = if (primaryIsStreet) street else phrase
         primaryText = driver.buildNavText(nav.copy(streetName = line))
         secondaryText = null
     }
@@ -212,6 +234,7 @@ private fun planSend(
         pictogram = pictogram,
         primaryText = primaryText,
         secondaryText = secondaryText,
+        primaryIsStreet = primaryIsStreet,
     )
 }
 

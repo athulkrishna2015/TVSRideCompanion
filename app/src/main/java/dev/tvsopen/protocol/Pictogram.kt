@@ -254,6 +254,10 @@ object ManeuverResolver {
             RegexOption.IGNORE_CASE,
         ) to PictogramId.RIGHT_AT_FORK,
         Regex("\\bfork\\b|\\bbifurcacion\\b", RegexOption.IGNORE_CASE) to PictogramId.LEFT_AT_FORK,
+        // OSM slide_left/slide_right and fork "bear left/right" wording:
+        // slight manoeuvres, resolved before the bare left/right rules.
+        Regex("\\b(?:bear|slide)\\s+left\\b", RegexOption.IGNORE_CASE) to PictogramId.SLIGHT_LEFT,
+        Regex("\\b(?:bear|slide)\\s+right\\b", RegexOption.IGNORE_CASE) to PictogramId.SLIGHT_RIGHT,
         Regex(
             "\\bsharp left\\b|\\bmuy a la izquierda\\b|\\bgiro cerrado a la izquierda\\b",
             RegexOption.IGNORE_CASE,

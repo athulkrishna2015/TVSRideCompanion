@@ -174,6 +174,11 @@ internal class FakeLinkHost(
 ) : LinkHost, LinkLog {
     val events = mutableListOf<String>()
     private var published = ConnectionState.DISCONNECTED
+
+    /** Stands in for a live route when a test wants past-the-limit retries. */
+    var navigationActiveFlag = false
+
+    override fun navigationActive(): Boolean = navigationActiveFlag
     var sessionsPrepared = 0
         private set
 
