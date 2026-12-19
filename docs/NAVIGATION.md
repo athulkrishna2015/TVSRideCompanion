@@ -384,9 +384,10 @@ Official capture (2026-12-16, TVS Connect 8.14.3 against the simulator)
 settled the wire details: `rows = 1` always, plain Mappls maneuver text
 (`Turn left`) on `0x4F`, zero `0x50` frames, byte 14 of the control frame
 set exactly while a real distance is sent, and control+text pairs at
-~80 ms intervals (write-response-bound, no deliberate delay). Ours stays
-at 1.5 s ticks — the cluster treats the control frame as liveness, and
-the flood only invites stack-busy drops. The `0x50` secondary path stays
+~80 ms intervals (write-response-bound, no deliberate delay). Ours ticks
+at 0.75 s (halved from 1.5 s on 2026-12-19 so the street window scrolls
+twice as fast, ~1 char per 0.75 s) — the cluster treats the control frame
+as liveness, and the flood only invites stack-busy drops. The `0x50` secondary path stays
 in the planner for drivers that offer it (unit-tested via a wrapper);
 no production driver does. A blank control frame precedes the first real
 one in the official stream; ours sends the real frame directly.

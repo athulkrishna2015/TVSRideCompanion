@@ -53,9 +53,9 @@ data class HudState(
  * rolling street name beyond it ([planNavTick] decides per tick), instead
  * of both competing at once. The street window advances on every street
  * send at the control cadence, so a long place name scrolls at roughly
- * a character per 1.5 s instead of the 6 s the old phrase/street
- * alternation gave it — slow enough that the tail never arrived before
- * the turn, and the name read as clipped (rider-reported 2026-12-17).
+ * a character per 0.75 s (rider-requested doubling, 2026-12-19; the
+ * 1.5 s cadence still let a long name read as clipped, and the 6 s the
+ * old phrase/street alternation gave it never arrived before the turn).
  */
 // Three of the seven parameters are loop intervals with production defaults,
 // there only so a test can run the loops without real time.
@@ -69,12 +69,12 @@ class NavigationBridge(
     // The three intervals are parameters so a test can run the loops without
     // waiting on the protocol's real cadence. Production passes none of them:
     // the defaults are the values on the wire and must not change.
-    val controlIntervalMs: Long = 1500,
+    val controlIntervalMs: Long = 750,
     // One-row text cadence. Production was 3000 ms when the one line
     // alternated phrase/street; the street window now owns its ticks
     // outright beyond 1 km, so the text cadence matches the control
-    // cadence and the rolling window advances every 1.5 s.
-    val textSwapIntervalMs: Long = 1500,
+    // cadence and the rolling window advances every 0.75 s.
+    val textSwapIntervalMs: Long = 750,
     val pingIntervalMs: Long = 2000,
 ) {
 
@@ -166,10 +166,10 @@ class NavigationBridge(
             return
         }
         if (controlJob?.isActive == true) return
-        // The control frame is a liveness signal the cluster expects roughly
-        // every 1.5 s. The two-row path holds the control cadence; the
-        // one-row path holds the text cadence, which production now also
-        // sets to 1.5 s so the rolling street window keeps pace.
+        // The control frame is a liveness signal the cluster expects at
+        // least every 1.5 s; production ticks at 0.75 s so the street
+        // window scrolls twice as fast. The two-row path holds the
+        // control cadence; the one-row path holds the text cadence.
         var lastTwoRows = false
         // True while the cluster may still be showing a step we sent, so the
         // end-of-route frames go out once when the instruction clears.
@@ -268,7 +268,7 @@ class NavigationBridge(
 
     /** One retry for a transient GATT write failure; keepalive/pings do not
      *  need it, but losing a nav control frame blanks the HUD until the next
-     *  1.5 s tick. */
+     *  0.75 s tick. */
     private suspend fun sendWithRetry(bytes: ByteArray?): Boolean {
         if (bytes == null) return false
         if (ble.write(bytes)) return true

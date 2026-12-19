@@ -358,6 +358,20 @@ class NavigationBridgeLoopTest {
     }
 
     @Test
+    fun `production cadences are the rider-requested doubled nav tick`() {
+        // Behaviour changed 2026-12-19: nav control/text tick halved
+        // 1500 -> 750 ms so the street window scrolls at ~1 char per
+        // 0.75 s. Keepalive stays 2 s (proven on hardware; the official
+        // 80 ms flood was deliberately not adopted).
+        runBlocking {
+            val bridge = NavigationBridge(RecordingWriter(1), this, NtorqDriver())
+            assertEquals(750L, bridge.controlIntervalMs)
+            assertEquals(750L, bridge.textSwapIntervalMs)
+            assertEquals(2000L, bridge.pingIntervalMs)
+        }
+    }
+
+    @Test
     fun `the hud reports the navigation data id while active and resets on stop`() {
         val r = record(NtorqDriver(), short, 3, controlIntervalMs = hour, textSwapIntervalMs = 1)
         assertEquals(true, r.hud.active)

@@ -72,7 +72,7 @@ class RideService : android.app.Service() {
      * Held while connected, released on disconnect and on teardown.
      *
      * A foreground service alone does not keep the CPU awake: with the screen
-     * off the coroutines driving the 2 s keepalive and 1.5 s nav control stall,
+     * off the coroutines driving the 2 s keepalive and 0.75 s nav control stall,
      * the cluster times out the HUD (the control frame is a liveness signal),
      * and then the link. The Doze exemption keeps the system from killing us;
      * this keeps us actually running. Partial, not full — the screen stays off.
