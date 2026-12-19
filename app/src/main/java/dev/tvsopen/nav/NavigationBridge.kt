@@ -11,6 +11,7 @@ import dev.tvsopen.protocol.FrameWriter
 import dev.tvsopen.protocol.OutboundId
 import dev.tvsopen.protocol.ProtocolDriver
 import dev.tvsopen.protocol.VehicleModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -127,7 +128,18 @@ class NavigationBridge(
         if (pingJob?.isActive == true) return
         pingJob = scope.launch {
             while (isActive) {
-                keepaliveFrame(driver, dash(), findMy)?.let { ble.write(it) }
+                try {
+                    keepaliveFrame(driver, dash(), findMy)?.let { ble.write(it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A dead keepalive loop freezes the cluster clock at the
+                    // last ping sent: telemetry still flows inbound and the
+                    // app still reads Connected, so nothing looks broken
+                    // (rider-reported 2026-12-19: dash time a full ride
+                    // behind). One failed write must never end this loop.
+                    Log.w(TAG, "keepalive ping failed: ${e.message}")
+                }
                 delay(pingIntervalMs)
             }
         }

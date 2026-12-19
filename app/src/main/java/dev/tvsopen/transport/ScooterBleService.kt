@@ -398,6 +398,13 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         } catch (e: SecurityException) {
             Log.e(TAG, "write refused: ${e.message}")
             WriteOutcome.FAILED
+        } catch (e: RuntimeException) {
+            // `write` promises never to throw: callers include loops (the
+            // 2 s keepalive) whose silent death freezes the cluster clock
+            // for the rest of a ride. A stack refusal on a closing GATT
+            // client is a failed write, not a caller-killing exception.
+            Log.e(TAG, "writeCharacteristic threw ${e.javaClass.simpleName}: ${e.message}")
+            WriteOutcome.FAILED
         }
         // resumeWith, not resume: the `resume` extension on Continuation is
         // ambiguous against CancellableContinuation's member here, and the

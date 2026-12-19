@@ -104,9 +104,17 @@ internal object Keepalive {
          * writes 40 (0 °C + 40) for "unknown"; the Ntorq builder writes 0.
          */
         ambientUnknownByte: Int = 0,
-        /** Injectable for tests; defaults to the device's current time. */
-        calendar: Calendar = Calendar.getInstance(),
+        /**
+         * Injectable for tests. Null (production) derives the clock from
+         * [DashState.timeMillis] — the instant the caller stamped on this
+         * ping — so the wire clock always follows the supplied state rather
+         * than whatever the ambient default calendar happens to read.
+         */
+        calendar: Calendar? = null,
     ): ByteArray {
+        val calendar = calendar ?: Calendar.getInstance().apply {
+            timeInMillis = state.timeMillis
+        }
         val b = ByteArray(Wire.FRAME_SIZE)
         b[0] = StartId.B5.toByte()
         b[1] = OutboundId.MOBILE_DATA.toByte()

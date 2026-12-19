@@ -13,6 +13,7 @@
 
 package dev.tvsopen.protocol
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,6 +157,29 @@ class KeepaliveClockTest {
             calendar = at(2026, 10, 13, 13, 35, 19),
         )
         assertEquals(255, b[10].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `with no calendar supplied the wire clock comes from DashState timeMillis`() {
+        // Production path (drivers pass no Calendar): the clock bytes must
+        // follow the instant stamped on the state, pin by pin — not an
+        // ambient calendar. Default zone pinned to UTC so the literal
+        // holds on any test machine.
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            val b = Keepalive.build(DashState(1_791_898_507_000L))
+            assertArrayEquals(
+                listOf(
+                    0x5B, 0x4A, 0x00, 0x00, 0x00, 0x02,
+                    0x01, 0x23, 0x07, 0x01, 0x00, 0x00,
+                    0x0D, 0x0A, 0x1A, 0x00, 0x00, 0x00, 0x00, 0xFF,
+                ).map { it.toByte() }.toByteArray(),
+                b,
+            )
+        } finally {
+            TimeZone.setDefault(previous)
+        }
     }
 
     @Test

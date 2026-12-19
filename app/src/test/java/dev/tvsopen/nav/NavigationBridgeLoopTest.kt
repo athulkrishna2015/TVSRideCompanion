@@ -1,5 +1,6 @@
 package dev.tvsopen.nav
 
+import dev.tvsopen.protocol.DashState
 import dev.tvsopen.protocol.FrameWriter
 import dev.tvsopen.protocol.NavStep
 import dev.tvsopen.protocol.NtorqDriver
@@ -309,6 +310,50 @@ class NavigationBridgeLoopTest {
             r.attempts,
         )
         assertEquals(2, r.hud.framesSent)
+    }
+
+    @Test
+    fun `keepalive loop survives a throwing write and the clock keeps advancing`() {
+        // Regression (rider-reported 2026-12-19): dash clock a full ride
+        // behind after the app stayed connected. A write that throws must
+        // not end the ping loop — telemetry inbound keeps flowing either
+        // way, so a dead loop looks exactly like a healthy link.
+        class FlakyWriter : FrameWriter {
+            val attempts = ArrayList<String>()
+            val done = CompletableDeferred<Unit>()
+
+            override suspend fun write(bytes: ByteArray): Boolean {
+                if (attempts.size == 1) throw IllegalStateException("gatt closed")
+                attempts += bytes.joinToString("") { "%02X".format(it) }
+                if (attempts.size == 4) done.complete(Unit)
+                return true
+            }
+        }
+
+        val writer = FlakyWriter()
+        val tick = java.util.concurrent.atomic.AtomicLong(0)
+        // 2026-10-13T13:35:07Z; each ping stamps one second later.
+        val base = 1_791_898_507_000L
+        runBlocking {
+            val bridge = NavigationBridge(
+                writer, this, NtorqDriver(),
+                controlIntervalMs = hour,
+                textSwapIntervalMs = hour,
+                pingIntervalMs = 1,
+            )
+            bridge.startKeepalive {
+                DashState(timeMillis = base + tick.getAndIncrement() * 1000)
+            }
+            try {
+                withTimeout(20_000) { writer.done.await() }
+            } finally {
+                bridge.stopKeepalive()
+            }
+        }
+        // The throw consumed the second ping; the loop went on sending.
+        assertEquals(4, writer.attempts.size)
+        val seconds = writer.attempts.map { it.substring(16, 18).toInt(16) }
+        assertEquals(listOf(7, 9, 10, 11), seconds)
     }
 
     @Test
