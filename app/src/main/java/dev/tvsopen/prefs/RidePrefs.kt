@@ -21,6 +21,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * and persists with `apply()` in the same call. Nothing else writes these keys,
  * so the flow and the file cannot drift apart.
  */
+// One setter per persisted setting, by design: the class is the single
+// write path for every preference, so the function count grows with the
+// settings surface rather than with logic.
+@Suppress("TooManyFunctions")
 class RidePrefs private constructor(private val ctx: Context) {
 
     private val sp = ctx.applicationContext

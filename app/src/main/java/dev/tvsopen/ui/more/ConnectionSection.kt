@@ -37,6 +37,7 @@ import dev.tvsopen.ui.SectionLabel
 import dev.tvsopen.ui.SettingSwitchRow
 
 /** Current link, scan/disconnect, presence-based auto-connect, and link cadences. */
+@Suppress("LongParameterList") // one documented input per section control
 internal fun LazyListScope.connectionSection(
     prefs: RidePrefs,
     connection: ConnectionSnapshot,
@@ -101,7 +102,7 @@ internal fun ConnectionCard(
                 title = stringResource(R.string.more_nav_refresh_title),
                 body = stringResource(R.string.more_nav_refresh_body),
                 presetsMs = CadencePolicy.NAV_PRESETS_MS,
-                labelResFor = ::navPresetLabel,
+                labelRes = NAV_PRESET_LABEL_RES,
                 selectedMs = navTickMs,
                 onSelect = { prefs.navTickMs = it },
             )
@@ -109,7 +110,7 @@ internal fun ConnectionCard(
                 title = stringResource(R.string.more_keepalive_title),
                 body = stringResource(R.string.more_keepalive_body),
                 presetsMs = CadencePolicy.KEEPALIVE_PRESETS_MS,
-                labelResFor = ::keepalivePresetLabel,
+                labelRes = KEEPALIVE_PRESET_LABEL_RES,
                 selectedMs = keepaliveMs,
                 onSelect = { prefs.keepaliveMs = it },
             )
@@ -117,7 +118,7 @@ internal fun ConnectionCard(
                 title = stringResource(R.string.more_caller_repeat_title),
                 body = stringResource(R.string.more_caller_repeat_body),
                 presetsMs = CadencePolicy.CALL_REPEAT_PRESETS_MS,
-                labelResFor = ::callerRepeatPresetLabel,
+                labelRes = CALLER_REPEAT_PRESET_LABEL_RES,
                 selectedMs = callerRepeatMs,
                 onSelect = { prefs.callerRepeatMs = it },
             )
@@ -131,24 +132,25 @@ internal fun ConnectionCard(
     }
 }
 
-private fun navPresetLabel(ms: Long): Int = when (ms) {
-    1500L -> R.string.cadence_1500
-    375L -> R.string.cadence_375
-    80L -> R.string.cadence_80
-    else -> R.string.cadence_750
-}
+// Label resources parallel to the CadencePolicy preset lists, same order.
+private val NAV_PRESET_LABEL_RES = listOf(
+    R.string.cadence_1500,
+    R.string.cadence_750,
+    R.string.cadence_375,
+    R.string.cadence_80,
+)
 
-private fun keepalivePresetLabel(ms: Long): Int = when (ms) {
-    1000L -> R.string.cadence_1000
-    5000L -> R.string.cadence_5000
-    else -> R.string.cadence_2000
-}
+private val KEEPALIVE_PRESET_LABEL_RES = listOf(
+    R.string.cadence_1000,
+    R.string.cadence_2000,
+    R.string.cadence_5000,
+)
 
-private fun callerRepeatPresetLabel(ms: Long): Int = when (ms) {
-    160L -> R.string.cadence_160
-    320L -> R.string.cadence_320
-    else -> R.string.cadence_80
-}
+private val CALLER_REPEAT_PRESET_LABEL_RES = listOf(
+    R.string.cadence_80,
+    R.string.cadence_160,
+    R.string.cadence_320,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -156,7 +158,7 @@ private fun CadencePicker(
     title: String,
     body: String,
     presetsMs: List<Long>,
-    labelResFor: (Long) -> Int,
+    labelRes: List<Int>,
     selectedMs: Long,
     onSelect: (Long) -> Unit,
 ) {
@@ -170,11 +172,11 @@ private fun CadencePicker(
         // FlowRow, not Row: four chips can exceed the card width, and a
         // squeezed chip wraps its label one character per line.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            presetsMs.forEach { ms ->
+            presetsMs.zip(labelRes).forEach { (ms, res) ->
                 FilterChip(
                     selected = selectedMs == ms,
                     onClick = { onSelect(ms) },
-                    label = { Text(stringResource(labelResFor(ms))) },
+                    label = { Text(stringResource(res)) },
                 )
             }
         }

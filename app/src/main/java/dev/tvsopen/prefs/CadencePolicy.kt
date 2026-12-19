@@ -36,12 +36,30 @@ object CadencePolicy {
     /** Caller-repeat presets offered in settings, fastest (official) first. */
     val CALL_REPEAT_PRESETS_MS: List<Long> = listOf(80L, 160L, 320L)
 
+    /** Fastest sane nav tick (the official flood cadence). */
+    const val MIN_NAV_MS = 80L
+
+    /** Slowest sane nav tick. */
+    const val MAX_NAV_MS = 5000L
+
+    /** Fastest sane keepalive period. */
+    const val MIN_KEEPALIVE_MS = 500L
+
+    /** Slowest sane keepalive period. */
+    const val MAX_KEEPALIVE_MS = 15_000L
+
+    /** Fastest sane caller-repeat period. */
+    const val MIN_CALL_REPEAT_MS = 50L
+
+    /** Slowest sane caller-repeat period. */
+    const val MAX_CALL_REPEAT_MS = 1000L
+
     /** Clamp a stored nav tick into the range the loops can run sanely. */
-    fun clampNavMs(ms: Long): Long = ms.coerceIn(80L, 5000L)
+    fun clampNavMs(ms: Long): Long = ms.coerceIn(MIN_NAV_MS, MAX_NAV_MS)
 
     /** Clamp a stored keepalive period into the range the loops can run sanely. */
-    fun clampKeepaliveMs(ms: Long): Long = ms.coerceIn(500L, 15_000L)
+    fun clampKeepaliveMs(ms: Long): Long = ms.coerceIn(MIN_KEEPALIVE_MS, MAX_KEEPALIVE_MS)
 
     /** Clamp a stored caller-repeat period into the range the loop can run sanely. */
-    fun clampCallRepeatMs(ms: Long): Long = ms.coerceIn(50L, 1000L)
+    fun clampCallRepeatMs(ms: Long): Long = ms.coerceIn(MIN_CALL_REPEAT_MS, MAX_CALL_REPEAT_MS)
 }
