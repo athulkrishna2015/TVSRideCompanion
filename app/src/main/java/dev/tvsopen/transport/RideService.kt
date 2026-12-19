@@ -356,7 +356,17 @@ class RideService : android.app.Service() {
         if (transport.codec != FrameCodec.Plain) {
             Log.i(TAG, "frames for ${model.displayName} are unscrambled in the transport")
         }
-        val b = NavigationBridge(transport, scope, driver)
+        // Rider-configurable cadences (More → Connection); read here, at
+        // link preparation, so a settings change applies on the next connect.
+        val cadencePrefs = RidePrefs.load(this)
+        val b = NavigationBridge(
+            transport,
+            scope,
+            driver,
+            controlIntervalMs = cadencePrefs.navTickMs,
+            textSwapIntervalMs = cadencePrefs.navTickMs,
+            pingIntervalMs = cadencePrefs.keepaliveMs,
+        )
         bridge = b
         this.driver = driver
         mediaKeys = mediaKeys ?: MediaKeys(applicationContext)
@@ -681,13 +691,14 @@ class RideService : android.app.Service() {
         }
     }
 
-    /** Repeats the current caller row at the cadence observed in TVS Connect. */
+    /** Repeats the current caller row at the rider-configured cadence (default: TVS Connect's 80 ms). */
     private fun startCallFrameRepeater(
         driver: ProtocolDriver,
         currentCall: () -> ClusterAlert?,
     ): Job = scope.launch {
+        val intervalMs = RidePrefs.load(this@RideService).callerRepeatMs
         while (currentCall() != null) {
-            delay(CallFrameRepeatPolicy.INTERVAL_MS)
+            delay(intervalMs)
             val alert = currentCall() ?: return@launch
             val transport = link.transport ?: continue
             if (transport.state.value == ConnectionState.CONNECTED) sendAlert(driver, transport, alert)

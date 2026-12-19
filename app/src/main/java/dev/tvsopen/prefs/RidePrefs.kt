@@ -191,6 +191,75 @@ class RidePrefs private constructor(private val ctx: Context) {
         get() = sp.getStringSet(KEY_COMPANION_ASKED, emptySet()) ?: emptySet()
         set(value) { sp.edit().putStringSet(KEY_COMPANION_ASKED, value).apply() }
 
+    private val _navTickMs = MutableStateFlow(
+        CadencePolicy.clampNavMs(sp.getLong(KEY_NAV_TICK_MS, CadencePolicy.DEFAULT_NAV_MS)),
+    )
+
+    /**
+     * Navigation control/text tick in ms. Drives the nav loop cadence and
+     * therefore the street-name scroll speed (one window step per tick).
+     * Read by RideService when a link is prepared, so a change applies on
+     * the next connect.
+     */
+    var navTickMs: Long
+        get() = _navTickMs.value
+        set(value) {
+            val clamped = CadencePolicy.clampNavMs(value)
+            _navTickMs.value = clamped
+            sp.edit().putLong(KEY_NAV_TICK_MS, clamped).apply()
+        }
+
+    val navTickMsFlow: StateFlow<Long> = _navTickMs.asStateFlow()
+
+    private val _keepaliveMs = MutableStateFlow(
+        CadencePolicy.clampKeepaliveMs(
+            sp.getLong(KEY_KEEPALIVE_MS, CadencePolicy.DEFAULT_KEEPALIVE_MS),
+        ),
+    )
+
+    /**
+     * Keepalive (mobile-data) period in ms. Carries the cluster clock, so
+     * it must stay well under any cluster-side sync timeout; applied on
+     * the next connect like [navTickMs].
+     */
+    var keepaliveMs: Long
+        get() = _keepaliveMs.value
+        set(value) {
+            val clamped = CadencePolicy.clampKeepaliveMs(value)
+            _keepaliveMs.value = clamped
+            sp.edit().putLong(KEY_KEEPALIVE_MS, clamped).apply()
+        }
+
+    val keepaliveMsFlow: StateFlow<Long> = _keepaliveMs.asStateFlow()
+
+    private val _callerRepeatMs = MutableStateFlow(
+        CadencePolicy.clampCallRepeatMs(
+            sp.getLong(KEY_CALLER_REPEAT_MS, CadencePolicy.DEFAULT_CALL_REPEAT_MS),
+        ),
+    )
+
+    /**
+     * How often the caller row repeats while a call rings, in ms. The
+     * official app repeats at 80 ms (captured); read when a call starts
+     * ringing, so a change applies to the next call.
+     */
+    var callerRepeatMs: Long
+        get() = _callerRepeatMs.value
+        set(value) {
+            val clamped = CadencePolicy.clampCallRepeatMs(value)
+            _callerRepeatMs.value = clamped
+            sp.edit().putLong(KEY_CALLER_REPEAT_MS, clamped).apply()
+        }
+
+    val callerRepeatMsFlow: StateFlow<Long> = _callerRepeatMs.asStateFlow()
+
+    /** Reset every cadence to its [CadencePolicy] default (settings button). */
+    fun restoreCadenceDefaults() {
+        navTickMs = CadencePolicy.DEFAULT_NAV_MS
+        keepaliveMs = CadencePolicy.DEFAULT_KEEPALIVE_MS
+        callerRepeatMs = CadencePolicy.DEFAULT_CALL_REPEAT_MS
+    }
+
     private val _keepScreenOn = MutableStateFlow(sp.getBoolean(KEY_KEEP_SCREEN_ON, false))
 
     /** Keep the screen awake while the app is open — for testing only. */
@@ -297,6 +366,9 @@ class RidePrefs private constructor(private val ctx: Context) {
         private const val KEY_OBSERVED_COMPANION = "observed_companion"
         private const val KEY_COMPANION_ASKED = "companion_asked"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        private const val KEY_NAV_TICK_MS = "nav_tick_ms"
+        private const val KEY_KEEPALIVE_MS = "keepalive_ms"
+        private const val KEY_CALLER_REPEAT_MS = "caller_repeat_ms"
         private const val KEY_FIND_MY_ENABLED = "find_my_enabled"
         private const val KEY_RECENT_DESTINATIONS = "recent_destinations"
         private const val KEY_PARKED_AT = "parked_at"

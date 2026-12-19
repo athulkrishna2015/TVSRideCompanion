@@ -13,23 +13,30 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.R
+import dev.tvsopen.prefs.CadencePolicy
+import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.session.ConnectionSnapshot
 import dev.tvsopen.transport.label
 import dev.tvsopen.ui.SectionLabel
 import dev.tvsopen.ui.SettingSwitchRow
 
-/** Current link, scan/disconnect, and presence-based auto-connect. */
+/** Current link, scan/disconnect, presence-based auto-connect, and link cadences. */
 internal fun LazyListScope.connectionSection(
+    prefs: RidePrefs,
     connection: ConnectionSnapshot,
     autoConnect: Boolean,
     onAutoConnectChange: (Boolean) -> Unit,
@@ -39,6 +46,7 @@ internal fun LazyListScope.connectionSection(
     item { SectionLabel(stringResource(R.string.more_section_connection)) }
     item {
         ConnectionCard(
+            prefs = prefs,
             connection = connection,
             autoConnect = autoConnect,
             onAutoConnectChange = onAutoConnectChange,
@@ -50,6 +58,7 @@ internal fun LazyListScope.connectionSection(
 
 @Composable
 internal fun ConnectionCard(
+    prefs: RidePrefs,
     connection: ConnectionSnapshot,
     autoConnect: Boolean,
     onAutoConnectChange: (Boolean) -> Unit,
@@ -57,6 +66,9 @@ internal fun ConnectionCard(
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val navTickMs by prefs.navTickMsFlow.collectAsStateWithLifecycle()
+    val keepaliveMs by prefs.keepaliveMsFlow.collectAsStateWithLifecycle()
+    val callerRepeatMs by prefs.callerRepeatMsFlow.collectAsStateWithLifecycle()
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(connection.model.displayName, style = MaterialTheme.typography.titleMedium)
@@ -82,6 +94,85 @@ internal fun ConnectionCard(
                 checked = autoConnect,
                 onCheckedChange = onAutoConnectChange,
             )
+            HorizontalDivider()
+            CadencePicker(
+                title = stringResource(R.string.more_nav_refresh_title),
+                body = stringResource(R.string.more_nav_refresh_body),
+                presetsMs = CadencePolicy.NAV_PRESETS_MS,
+                labelResFor = ::navPresetLabel,
+                selectedMs = navTickMs,
+                onSelect = { prefs.navTickMs = it },
+            )
+            CadencePicker(
+                title = stringResource(R.string.more_keepalive_title),
+                body = stringResource(R.string.more_keepalive_body),
+                presetsMs = CadencePolicy.KEEPALIVE_PRESETS_MS,
+                labelResFor = ::keepalivePresetLabel,
+                selectedMs = keepaliveMs,
+                onSelect = { prefs.keepaliveMs = it },
+            )
+            CadencePicker(
+                title = stringResource(R.string.more_caller_repeat_title),
+                body = stringResource(R.string.more_caller_repeat_body),
+                presetsMs = CadencePolicy.CALL_REPEAT_PRESETS_MS,
+                labelResFor = ::callerRepeatPresetLabel,
+                selectedMs = callerRepeatMs,
+                onSelect = { prefs.callerRepeatMs = it },
+            )
+            OutlinedButton(
+                onClick = { prefs.restoreCadenceDefaults() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.more_cadence_restore))
+            }
+        }
+    }
+}
+
+private fun navPresetLabel(ms: Long): Int = when (ms) {
+    1500L -> R.string.cadence_1500
+    375L -> R.string.cadence_375
+    80L -> R.string.cadence_80
+    else -> R.string.cadence_750
+}
+
+private fun keepalivePresetLabel(ms: Long): Int = when (ms) {
+    1000L -> R.string.cadence_1000
+    5000L -> R.string.cadence_5000
+    else -> R.string.cadence_2000
+}
+
+private fun callerRepeatPresetLabel(ms: Long): Int = when (ms) {
+    160L -> R.string.cadence_160
+    320L -> R.string.cadence_320
+    else -> R.string.cadence_80
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CadencePicker(
+    title: String,
+    body: String,
+    presetsMs: List<Long>,
+    labelResFor: (Long) -> Int,
+    selectedMs: Long,
+    onSelect: (Long) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presetsMs.forEach { ms ->
+                FilterChip(
+                    selected = selectedMs == ms,
+                    onClick = { onSelect(ms) },
+                    label = { Text(stringResource(labelResFor(ms))) },
+                )
+            }
         }
     }
 }
