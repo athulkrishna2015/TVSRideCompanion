@@ -27,7 +27,7 @@ The release adds every commit since the previous release on its own.
 
 ## v4.1.11 — 2026-12-19 (versionCode 62)
 
-Keep cluster clock alive for the whole ride, plus 4 more changes.
+Hardens the keepalive clock feed so a single failed write can no longer silently freeze the cluster clock for a whole ride.
 
 - Fixed: **transport:** Keep cluster clock alive for the whole ride
 - Fixed: **detekt:** Justify keepalive/keyboard suppressions
