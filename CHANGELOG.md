@@ -25,6 +25,16 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.1.11 — 2026-12-19 (versionCode 62)
+
+Keep cluster clock alive for the whole ride, plus 4 more changes.
+
+- Fixed: **transport:** Keep cluster clock alive for the whole ride
+- Fixed: **detekt:** Justify keepalive/keyboard suppressions
+- Fixed: **log:** A throwing sink can no longer break the caller
+- Fixed: **detekt:** Throw via error() in sink test
+- Fixed: **test:** Count writer calls, not recorded successes
+
 ## v4.1.10 — 2026-12-17 (versionCode 61)
 
 Improves navigation mirroring and reconnect reliability, tightens location access handling, and matches official caller-ID frames.
