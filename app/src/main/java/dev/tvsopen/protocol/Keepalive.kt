@@ -73,6 +73,9 @@ internal object Keepalive {
     }
 
     /** Build one keepalive from [state]. */
+    // Per-model sender knobs (overspeed, ambient, byte 5, network): each is
+    // one documented wire byte, so the list stays flat rather than wrapped.
+    @Suppress("LongParameterList")
     fun build(
         state: DashState,
         missedCalls: Int = 0,

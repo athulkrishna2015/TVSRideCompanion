@@ -124,6 +124,9 @@ class NavigationBridge(
      * Start the keepalive. The cluster drops the link if the presence packet
      * stops, so this runs for the whole session, ride or not.
      */
+    // The broad catch is the point: any failure in one ping (dash state,
+    // build, or write) must not end the loop that carries the cluster clock.
+    @Suppress("TooGenericExceptionCaught")
     fun startKeepalive(dash: () -> DashState) {
         if (pingJob?.isActive == true) return
         pingJob = scope.launch {

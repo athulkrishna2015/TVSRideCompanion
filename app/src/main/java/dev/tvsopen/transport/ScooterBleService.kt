@@ -369,6 +369,8 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
     private enum class WriteOutcome { SENT, BUSY, FAILED }
 
     /** One `writeCharacteristic` call. */
+    // Broad catch is deliberate: `write` must never throw into its callers.
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun attemptWrite(
         g: BluetoothGatt,
         ch: BluetoothGattCharacteristic,

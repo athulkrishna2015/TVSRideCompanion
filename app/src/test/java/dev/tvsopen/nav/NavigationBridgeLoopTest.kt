@@ -323,7 +323,7 @@ class NavigationBridgeLoopTest {
             val done = CompletableDeferred<Unit>()
 
             override suspend fun write(bytes: ByteArray): Boolean {
-                if (attempts.size == 1) throw IllegalStateException("gatt closed")
+                check(attempts.size != 1) { "gatt closed" }
                 attempts += bytes.joinToString("") { "%02X".format(it) }
                 if (attempts.size == 4) done.complete(Unit)
                 return true
