@@ -281,7 +281,11 @@ internal class Logger(
             sw,
         )
 
-        logcat(level, "$TAG/$tag", message)
+        // A throwing sink must never break the caller: log lines are emitted
+        // from GATT callbacks and loop bodies (the keepalive catch logs its
+        // own failure here), so one bad sink would kill work it only meant
+        // to describe.
+        runCatching { logcat(level, "$TAG/$tag", message) }
 
         synchronized(lock) {
             if (ring.size >= RING_CAPACITY) ring.pollFirst()

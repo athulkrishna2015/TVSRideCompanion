@@ -115,6 +115,23 @@ class LoggerTest {
     }
 
     @Test
+    fun `a throwing logcat sink cannot break the caller or lose the record`() {
+        // The default sink forwards to android.util.Log; log calls sit on
+        // GATT callbacks and inside failure handlers, so a sink exception
+        // propagating would kill the work it was only describing.
+        val log = Logger(
+            clock = { now },
+            logcat = { _, _, _ -> throw RuntimeException("sink down") },
+        )
+        val dir = log.withSink()
+
+        log.w("GATT", "write failed")
+
+        assertEquals(listOf("write failed"), log.ringSnapshot().map { it.message })
+        assertEquals("12:34:56.789 W/GATT: write failed\n", dir.live().readText())
+    }
+
+    @Test
     fun `records below the minimum level reach no sink`() {
         val log = logger()
         val dir = log.withSink()
