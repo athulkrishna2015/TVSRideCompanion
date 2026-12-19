@@ -321,9 +321,10 @@ class NavigationBridgeLoopTest {
         class FlakyWriter : FrameWriter {
             val attempts = ArrayList<String>()
             val done = CompletableDeferred<Unit>()
+            private var calls = 0
 
             override suspend fun write(bytes: ByteArray): Boolean {
-                check(attempts.size != 1) { "gatt closed" }
+                check(calls++ != 1) { "gatt closed" }
                 attempts += bytes.joinToString("") { "%02X".format(it) }
                 if (attempts.size == 4) done.complete(Unit)
                 return true
