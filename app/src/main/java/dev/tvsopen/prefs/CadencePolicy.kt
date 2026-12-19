@@ -1,5 +1,6 @@
-// User-configurable link cadences: which presets the settings screen
-// offers and the sane bounds a stored value is clamped into.
+// User-configurable link cadences: the reference values worth knowing
+// (defaults and the official app's cadence) and the sane bounds a stored
+// value is clamped into. The settings screen is free-form numeric entry.
 //
 // Pure JVM on purpose (no Android types): the clamp and preset rules are
 // pinned by CadencePolicyTest, and RidePrefs/RideService just apply them.
@@ -62,4 +63,18 @@ object CadencePolicy {
 
     /** Clamp a stored caller-repeat period into the range the loop can run sanely. */
     fun clampCallRepeatMs(ms: Long): Long = ms.coerceIn(MIN_CALL_REPEAT_MS, MAX_CALL_REPEAT_MS)
+
+    /**
+     * Parse a rider-typed custom cadence. Null when the text is not a plain
+     * number; the result is unclamped — callers pass it through the clamp
+     * for their setting so the saved value is always in range.
+     */
+    fun parseMsInput(text: String): Long? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > MAX_INPUT_DIGITS) return null
+        return trimmed.toLongOrNull()
+    }
+
+    /** Longest custom entry accepted before clamping (15000 needs five). */
+    const val MAX_INPUT_DIGITS = 6
 }

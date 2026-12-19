@@ -1,6 +1,7 @@
 package dev.tvsopen.prefs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +30,17 @@ class CadencePolicyTest {
     @Test
     fun `keepalive presets stay in the proven neighbourhood`() {
         assertEquals(listOf(1000L, 2000L, 5000L), CadencePolicy.KEEPALIVE_PRESETS_MS)
+    }
+
+    @Test
+    fun `custom input parses plain numbers and rejects the rest`() {
+        assertEquals(750L, CadencePolicy.parseMsInput("750"))
+        assertEquals(2000L, CadencePolicy.parseMsInput(" 2000 "))
+        assertEquals(-5L, CadencePolicy.parseMsInput("-5"))
+        assertNull(CadencePolicy.parseMsInput(""))
+        assertNull(CadencePolicy.parseMsInput("abc"))
+        assertNull(CadencePolicy.parseMsInput("1 500"))
+        assertNull(CadencePolicy.parseMsInput("1234567"))
     }
 
     @Test

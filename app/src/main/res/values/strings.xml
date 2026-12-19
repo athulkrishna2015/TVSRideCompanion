@@ -64,15 +64,8 @@
     <string name="more_caller_repeat_title">Caller repeat</string>
     <string name="more_caller_repeat_body">How often the caller row repeats while a call rings. The official app uses 80 ms. Applies to the next call.</string>
     <string name="more_cadence_restore">Restore cadence defaults</string>
-    <string name="cadence_1500">1.5 s</string>
-    <string name="cadence_1000">1 s</string>
-    <string name="cadence_750">750 ms</string>
-    <string name="cadence_375">375 ms</string>
-    <string name="cadence_160">160 ms</string>
-    <string name="cadence_320">320 ms</string>
-    <string name="cadence_80">80 ms</string>
-    <string name="cadence_2000">2 s</string>
-    <string name="cadence_5000">5 s</string>
+    <string name="cadence_custom_ms">Custom value</string>
+    <string name="cadence_custom_hint">Custom values are clamped to a safe range.</string>
 
     <!-- Permissions -->
     <string name="more_notif_access_receiving">Notification access: granted and receiving</string>
