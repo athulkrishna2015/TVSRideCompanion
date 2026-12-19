@@ -45,10 +45,11 @@ both are documented rather than silently merged.
 
 ### Screenshots
 
-Captured from the running app. The cluster is currently out of service with a
-flat battery, so these show the **disconnected** state — which is also the state
-a new user sees first. No location, no street names, no device identifiers: the
-cluster MAC is redacted wherever the UI shows it.
+Rendered disconnected by the screenshot tests (1080×2400) — which is also the
+state a new user sees first. No location, no street names, no device
+identifiers: the cluster MAC is redacted wherever the UI shows it. The More
+shot is cropped from the full-length capture to the Connection section,
+where the link cadence settings live.
 
 | Home | Overview |
 | :--- | :--- |
