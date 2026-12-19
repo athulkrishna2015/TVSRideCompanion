@@ -121,7 +121,7 @@ class LoggerTest {
         // propagating would kill the work it was only describing.
         val log = Logger(
             clock = { now },
-            logcat = { _, _, _ -> throw RuntimeException("sink down") },
+            logcat = { _, _, _ -> error("sink down") },
         )
         val dir = log.withSink()
 
