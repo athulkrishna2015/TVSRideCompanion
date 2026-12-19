@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** 360 dp wide like the device; tall enough for the whole More list, with margin. */
-private const val TALL_QUALIFIERS = "w360dp-h4000dp-xxhdpi"
+private const val TALL_QUALIFIERS = "w360dp-h5000dp-xxhdpi"
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
