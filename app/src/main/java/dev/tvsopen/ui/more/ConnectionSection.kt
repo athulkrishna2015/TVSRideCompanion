@@ -2,6 +2,7 @@ package dev.tvsopen.ui.more
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -165,7 +166,9 @@ private fun CadencePicker(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // FlowRow, not Row: four chips can exceed the card width, and a
+        // squeezed chip wraps its label one character per line.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             presetsMs.forEach { ms ->
                 FilterChip(
                     selected = selectedMs == ms,
