@@ -181,7 +181,7 @@ class ExternalMapLinkTest {
     @Test
     fun `control characters are stripped from labels`() {
         val dest = ExternalMapLink.fromViewData(
-            "https://www.google.com/maps/place/Exampletown%01Beach/@51.5074,-0.1278,17z",
+            "https://www.google.com/maps/place/Example%01Beach/@51.5074,-0.1278,17z",
         ) as ExternalDestination.Point
         assertEquals("Example Beach", dest.label)
     }
@@ -190,7 +190,7 @@ class ExternalMapLinkTest {
     fun `labels are capped`() {
         val long = "x".repeat(300)
         val dest = ExternalMapLink.fromViewData("https://www.google.com/maps/$long/@51.5074,-0.1278")
-        assertEquals(ExternalDestination.Point("Map pin", LatLon(11.25, 75.78)), dest)
+        assertEquals(ExternalDestination.Point("Map pin", LatLon(51.5074, -0.1278)), dest)
         val search = ExternalMapLink.fromSharedText("y".repeat(300))
         assertEquals(120, (search as ExternalDestination.Search).label.length)
     }
