@@ -14,7 +14,7 @@ private const val MAX_LATITUDE = 90.0
 private const val MAX_LONGITUDE = 180.0
 
 internal val SHORT_LINK_HOSTS = setOf("maps.app.goo.gl", "goo.gl")
-internal val GOOGLE_HOST = Regex("""^(www\.|maps\.)?google\.[a-z.]+$""")
+internal val GOOGLE_HOST = Regex("""^(www\.|maps\.)?google\.(com|co\.[a-z]{2}|[a-z]{2})$""")
 internal val WHITESPACE = Regex("\\s+")
 internal val AT_COORDS = Regex("""@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)""")
 internal val PIN_COORDS = Regex("""!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)""")

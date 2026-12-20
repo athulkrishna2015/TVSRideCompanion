@@ -118,7 +118,7 @@ private fun googleCoordsDestination(
     path: String,
     params: Map<String, String>,
 ): ExternalDestination? {
-    val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let(::cleanLabel)
+    val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let { cleanLabel(decode(it)) }
     val pinned = PIN_COORDS.find(raw)
         ?.let { coordPair(it.groupValues[1], it.groupValues[2]) }
         ?.let { ExternalDestination.Point(placeName ?: PIN_LABEL, it) }
@@ -151,7 +151,7 @@ private fun googleSearchDestination(path: String, params: Map<String, String>): 
         ?.split('/')?.lastOrNull { it.isNotBlank() && !it.startsWith("data=") }
         ?.let(::decode)
         ?.takeIf { parseCoordPair(it) == null }
-    val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let(::cleanLabel)
+    val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let { cleanLabel(decode(it)) }
     return (fromParams ?: fromDirPath)?.let(::searchOrNull) ?: placeName?.let(::searchOrNull)
 }
 
