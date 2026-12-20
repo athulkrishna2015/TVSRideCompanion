@@ -25,6 +25,34 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.2.0 — 2026-12-20 (versionCode 62)
+
+Rider-configurable cadences with restore defaults, plus 24 more changes.
+
+- New: **settings:** Rider-configurable cadences with restore defaults
+- New: **settings:** Free-form cadence values instead of preset chips
+- New: **nav:** Open external map links in-app; fuzzy place search
+- New: **nav:** Trampoline deep-link activity and parser hardening
+- Fixed: **transport:** Keep cluster clock alive for the whole ride
+- Fixed: **detekt:** Justify keepalive/keyboard suppressions
+- Fixed: **log:** A throwing sink can no longer break the caller
+- Fixed: **detekt:** Throw via error() in sink test
+- Fixed: **test:** Count writer calls, not recorded successes
+- Fixed: **nav:** Double street scrolling speed with a 750 ms tick
+- Fixed: **ui:** Shorten 80 ms chip label so it does not wrap
+- Fixed: **ui:** Wrap cadence chips with FlowRow
+- Fixed: **ui:** Opt in to experimental layout API for FlowRow
+- Fixed: **detekt:** Named clamp bounds and preset-aligned labels
+- Fixed: **test:** Tall screenshot canvas 5000dp for the longer More list
+- Fixed: **detekt:** Single-return parsing stages and extracted effects
+- Fixed: **nav:** Strict google TLD match and decode place labels
+- Fixed: **nav:** Review fixes - MessagingStyle, bridge state confinement, log mask, Nominatim pacing
+- Fixed: **transport:** Review fixes - retry counter, async contact lookup, genuine write timeout
+- Fixed: **nav:** Second review round - maps-subdomain roots, com-cc hosts, forged-extra validation
+- Fixed: **test:** Wrap over-length URL line after fixture scrub
+- Fixed: **test:** Align expected labels/coords with scrubbed fixtures
+- Internal: 3 changes (chore, docs); the release notes list them all.
+
 ## v4.1.10 — 2026-12-17 (versionCode 61)
 
 Improves navigation mirroring and reconnect reliability, tightens location access handling, and matches official caller-ID frames.
