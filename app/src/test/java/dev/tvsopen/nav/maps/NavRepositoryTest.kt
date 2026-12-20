@@ -101,32 +101,32 @@ class NavRepositoryTest {
     @Test
     fun `fuzzy search retries loosened queries only after an empty answer`() = runBlocking {
         var calls = 0
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode Beach, Kerala, India"}]"""
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Example Beach, Kerala, India"}]"""
         val http = FakeHttp { if (++calls == 1) "[]" else hit }
-        val hits = repo(http).searchPlacesFuzzy("Kozhikode Beech!!")
-        assertEquals(listOf(PlaceResult("Kozhikode Beach", LatLon(11.2588, 75.7804))), hits)
+        val hits = repo(http).searchPlacesFuzzy("Springfield Beech!!")
+        assertEquals(listOf(PlaceResult("Example Beach", LatLon(11.2588, 75.7804))), hits)
         assertEquals(2, http.urls.size)
-        assertTrue(http.urls[1].contains("q=Kozhikode+Beech"))
+        assertTrue(http.urls[1].contains("q=Springfield+Beech"))
     }
 
     @Test
     fun `fuzzy search drops a trailing partial word as the retry`() = runBlocking {
         var calls = 0
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"}]"""
         val http = FakeHttp { if (++calls == 1) "[]" else hit }
-        val hits = repo(http).searchPlacesFuzzy("Kozhikode Bea")
-        assertEquals(listOf(PlaceResult("Kozhikode", LatLon(11.2588, 75.7804))), hits)
+        val hits = repo(http).searchPlacesFuzzy("Springfield Bea")
+        assertEquals(listOf(PlaceResult("Springfield", LatLon(11.2588, 75.7804))), hits)
         assertEquals(2, http.urls.size)
-        assertTrue(http.urls[1].contains("q=Kozhikode"))
+        assertTrue(http.urls[1].contains("q=Springfield"))
     }
 
     @Test
     fun `fuzzy search spaces retries by retryDelayMs`() = runBlocking {
         var calls = 0
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"}]"""
         val http = FakeHttp { if (++calls == 1) "[]" else hit }
         val startMs = System.nanoTime() / 1_000_000L
-        repo(http, retryDelayMs = 40L).searchPlacesFuzzy("Kozhikode Bea")
+        repo(http, retryDelayMs = 40L).searchPlacesFuzzy("Springfield Bea")
         val elapsedMs = System.nanoTime() / 1_000_000L - startMs
         assertEquals(2, http.urls.size)
         assertTrue("expected >= 30 ms spacing, got ${elapsedMs}ms", elapsedMs >= 30L)
@@ -134,20 +134,20 @@ class NavRepositoryTest {
 
     @Test
     fun `fuzzy search does not retry after a hit`() = runBlocking {
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"}]"""
         val http = FakeHttp { hit }
-        repo(http).searchPlacesFuzzy("Kozhikode")
+        repo(http).searchPlacesFuzzy("Springfield")
         assertEquals(1, http.urls.size)
     }
 
     @Test
     fun `loosen variants strip punctuation then drop the last word`() {
         assertEquals(
-            listOf("Kozhikode Beech", "Kozhikode"),
-            loosenQueryVariants("Kozhikode Beech!!"),
+            listOf("Springfield Beech", "Springfield"),
+            loosenQueryVariants("Springfield Beech!!"),
         )
-        assertEquals(listOf("Kozhikode"), loosenQueryVariants("Kozhikode!"))
-        assertEquals(emptyList<String>(), loosenQueryVariants("Kozhikode"))
+        assertEquals(listOf("Springfield"), loosenQueryVariants("Springfield!"))
+        assertEquals(emptyList<String>(), loosenQueryVariants("Springfield"))
         assertEquals(emptyList<String>(), loosenQueryVariants("!!!"))
     }
 
@@ -186,17 +186,17 @@ class NavRepositoryTest {
     @Test
     fun `search parses hits and skips entries without coordinates`() = runBlocking {
         val body = """
-            [{"place_id":1,"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"},
+            [{"place_id":1,"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"},
              {"place_id":2,"lat":"","lon":"75.0","display_name":"No Latitude, Nowhere"},
              {"place_id":3,"lat":"12.5","lon":"76.25"},
              7]
         """.trimIndent()
-        val hits = repo(FakeHttp { body }).searchPlaces("kozhi")
+        val hits = repo(FakeHttp { body }).searchPlaces("spring")
         assertEquals(
             listOf(
-                PlaceResult("Kozhikode", LatLon(11.2588, 75.7804)),
+                PlaceResult("Springfield", LatLon(11.2588, 75.7804)),
                 // No display_name: the label falls back to the query.
-                PlaceResult("kozhi", LatLon(12.5, 76.25)),
+                PlaceResult("spring", LatLon(12.5, 76.25)),
             ),
             hits,
         )

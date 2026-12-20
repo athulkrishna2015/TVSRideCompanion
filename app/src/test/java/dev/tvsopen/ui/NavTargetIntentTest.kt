@@ -39,13 +39,13 @@ class NavTargetIntentTest {
     fun `readAndClear sanitizes and caps point and search labels and clears extras`() {
         val pointIntent = Intent(NavTargetIntent.ACTION).apply {
             putExtra("nav_target_kind", "point")
-            putExtra("nav_target_label", "Calicut\u0001" + "x".repeat(200))
-            putExtra("nav_target_lat", 11.2588)
-            putExtra("nav_target_lon", 75.7804)
+            putExtra("nav_target_label", "Exampletown\u0001" + "x".repeat(200))
+            putExtra("nav_target_lat", 51.5074)
+            putExtra("nav_target_lon", -0.1278)
         }
         val point = NavTargetIntent.readAndClear(pointIntent) as ExternalDestination.Point
         assertEquals(120, point.label.length)
-        assertEquals(LatLon(11.2588, 75.7804), point.at)
+        assertEquals(LatLon(51.5074, -0.1278), point.at)
         assertNull(NavTargetIntent.readAndClear(pointIntent))
 
         val tooShort = Intent(NavTargetIntent.ACTION).apply {
@@ -59,12 +59,12 @@ class NavTargetIntentTest {
     fun `DeepLinkActivity accepts text-plain shares with charset parameter`() {
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain; charset=utf-8"
-            putExtra(Intent.EXTRA_TEXT, "Kozhikode Beach https://maps.app.goo.gl/abc123")
+            putExtra(Intent.EXTRA_TEXT, "Example Beach https://maps.app.goo.gl/abc123")
         }
         val controller = Robolectric.buildActivity(DeepLinkActivity::class.java, share).create()
         val launched = shadowOf(controller.get()).nextStartedActivity
         assertEquals(
-            ExternalDestination.Search("Kozhikode Beach"),
+            ExternalDestination.Search("Example Beach"),
             NavTargetIntent.readAndClear(launched),
         )
     }

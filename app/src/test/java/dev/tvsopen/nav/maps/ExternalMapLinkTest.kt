@@ -11,24 +11,24 @@ class ExternalMapLinkTest {
     @Test
     fun `geo coordinates become a point`() {
         assertEquals(
-            ExternalDestination.Point("Map pin", LatLon(12.9716, 77.5946)),
-            ExternalMapLink.fromViewData("geo:12.9716,77.5946"),
+            ExternalDestination.Point("Map pin", LatLon(51.5074, -0.1278)),
+            ExternalMapLink.fromViewData("geo:51.5074,-0.1278"),
         )
     }
 
     @Test
     fun `geo query with parenthesised label becomes a labelled point`() {
         assertEquals(
-            ExternalDestination.Point("MG Road", LatLon(12.9716, 77.5946)),
-            ExternalMapLink.fromViewData("geo:0,0?q=12.9716,77.5946(MG Road)"),
+            ExternalDestination.Point("Example Road", LatLon(51.5074, -0.1278)),
+            ExternalMapLink.fromViewData("geo:0,0?q=51.5074,-0.1278(Example Road)"),
         )
     }
 
     @Test
     fun `geo query place name becomes a search`() {
         assertEquals(
-            ExternalDestination.Search("Kozhikode Beach"),
-            ExternalMapLink.fromViewData("geo:0,0?q=Kozhikode+Beach"),
+            ExternalDestination.Search("Example Beach"),
+            ExternalMapLink.fromViewData("geo:0,0?q=Example+Beach"),
         )
     }
 
@@ -44,9 +44,9 @@ class ExternalMapLinkTest {
     @Test
     fun `google place url gives name and coordinates`() {
         assertEquals(
-            ExternalDestination.Point("Kozhikode Beach", LatLon(11.2588, 75.7804)),
+            ExternalDestination.Point("Example Beach", LatLon(51.5074, -0.1278)),
             ExternalMapLink.fromViewData(
-                "https://www.google.com/maps/place/Kozhikode+Beach/@11.2588,75.7804,17z",
+                "https://www.google.com/maps/place/Example+Beach/@51.5074,-0.1278,17z",
             ),
         )
     }
@@ -54,9 +54,9 @@ class ExternalMapLinkTest {
     @Test
     fun `google directions destination coordinates become a point`() {
         assertEquals(
-            ExternalDestination.Point("Destination", LatLon(11.8745, 75.3704)),
+            ExternalDestination.Point("Destination", LatLon(48.8566, 2.3522)),
             ExternalMapLink.fromViewData(
-                "https://www.google.com/maps/dir/?api=1&destination=11.8745,75.3704",
+                "https://www.google.com/maps/dir/?api=1&destination=48.8566,2.3522",
             ),
         )
     }
@@ -64,9 +64,9 @@ class ExternalMapLinkTest {
     @Test
     fun `google directions destination name becomes a search`() {
         assertEquals(
-            ExternalDestination.Search("Calicut"),
+            ExternalDestination.Search("Exampletown"),
             ExternalMapLink.fromViewData(
-                "https://maps.google.com/maps/dir/?api=1&destination=Calicut",
+                "https://maps.google.com/maps/dir/?api=1&destination=Exampletown",
             ),
         )
     }
@@ -86,7 +86,7 @@ class ExternalMapLinkTest {
 
     @Test
     fun `non google hosts and non maps paths are ignored`() {
-        assertNull(ExternalMapLink.fromViewData("https://example.com/maps/@11.25,75.78"))
+        assertNull(ExternalMapLink.fromViewData("https://example.com/maps/@51.5074,-0.1278"))
         assertNull(ExternalMapLink.fromViewData("https://www.google.com/search?q=calicut"))
         assertNull(ExternalMapLink.fromViewData("tel:+911234567890"))
         assertNull(ExternalMapLink.fromViewData(null))
@@ -98,25 +98,25 @@ class ExternalMapLinkTest {
     @Test
     fun `shared text with place name and short link searches the name`() {
         assertEquals(
-            ExternalDestination.Search("Kozhikode Beach"),
-            ExternalMapLink.fromSharedText("Kozhikode Beach https://maps.app.goo.gl/abc123XYZ"),
+            ExternalDestination.Search("Example Beach"),
+            ExternalMapLink.fromSharedText("Example Beach https://maps.app.goo.gl/abc123XYZ"),
         )
     }
 
     @Test
     fun `shared geo token wins over surrounding text`() {
         assertEquals(
-            ExternalDestination.Point("Map pin", LatLon(11.2588, 75.7804)),
-            ExternalMapLink.fromSharedText("meet here geo:11.2588,75.7804"),
+            ExternalDestination.Point("Map pin", LatLon(51.5074, -0.1278)),
+            ExternalMapLink.fromSharedText("meet here geo:51.5074,-0.1278"),
         )
     }
 
     @Test
     fun `shared full google url becomes a point`() {
         assertEquals(
-            ExternalDestination.Point("Kozhikode Beach", LatLon(11.2588, 75.7804)),
+            ExternalDestination.Point("Example Beach", LatLon(51.5074, -0.1278)),
             ExternalMapLink.fromSharedText(
-                "see this https://www.google.com/maps/place/Kozhikode+Beach/@11.2588,75.7804,17z",
+                "see this https://www.google.com/maps/place/Example+Beach/@51.5074,-0.1278,17z",
             ),
         )
     }
@@ -124,8 +124,8 @@ class ExternalMapLinkTest {
     @Test
     fun `plain shared place name becomes a search`() {
         assertEquals(
-            ExternalDestination.Search("Kozhikode Beach"),
-            ExternalMapLink.fromSharedText("Kozhikode Beach"),
+            ExternalDestination.Search("Example Beach"),
+            ExternalMapLink.fromSharedText("Example Beach"),
         )
         assertNull(ExternalMapLink.fromSharedText("hi"))
         assertNull(ExternalMapLink.fromSharedText(null))
@@ -134,39 +134,39 @@ class ExternalMapLinkTest {
     @Test
     fun `pinned data coordinates win over the viewport centre`() {
         assertEquals(
-            ExternalDestination.Point("Test", LatLon(11.2588, 75.7804)),
+            ExternalDestination.Point("Test", LatLon(51.5074, -0.1278)),
             ExternalMapLink.fromViewData(
-                "https://www.google.com/maps/place/Test/@11.2600,75.7800,17z/data=!3d11.2588!4d75.7804",
+                "https://www.google.com/maps/place/Test/@51.5074,-0.1278,17z/data=!3d51.5074!4d-0.1278",
             ),
         )
     }
 
     @Test
     fun `spoofed hosts and userinfo tricks are rejected`() {
-        assertNull(ExternalMapLink.fromViewData("https://google.com.evil.com/maps/@11.25,75.78"))
-        assertNull(ExternalMapLink.fromViewData("https://evilgoogle.com/maps/@11.25,75.78"))
-        assertNull(ExternalMapLink.fromViewData("https://google.com@evil.com/maps/@11.25,75.78"))
-        assertNull(ExternalMapLink.fromViewData("https://www.google.com@evil.com/maps/@11.25,75.78"))
+        assertNull(ExternalMapLink.fromViewData("https://google.com.evil.com/maps/@51.5074,-0.1278"))
+        assertNull(ExternalMapLink.fromViewData("https://evilgoogle.com/maps/@51.5074,-0.1278"))
+        assertNull(ExternalMapLink.fromViewData("https://google.com@evil.com/maps/@51.5074,-0.1278"))
+        assertNull(ExternalMapLink.fromViewData("https://www.google.com@evil.com/maps/@51.5074,-0.1278"))
     }
 
     @Test
     fun `null island alone is not a destination`() {
         assertNull(ExternalMapLink.fromViewData("geo:0,0"))
         assertEquals(
-            ExternalDestination.Point("Map pin", LatLon(11.2588, 75.7804)),
-            ExternalMapLink.fromViewData("geo:0,0?q=11.2588,75.7804"),
+            ExternalDestination.Point("Map pin", LatLon(51.5074, -0.1278)),
+            ExternalMapLink.fromViewData("geo:0,0?q=51.5074,-0.1278"),
         )
     }
 
     @Test
     fun `legacy dir path destination and daddr param parse`() {
         assertEquals(
-            ExternalDestination.Search("Calicut"),
-            ExternalMapLink.fromViewData("https://www.google.com/maps/dir/Kozhikode/Calicut/@11.25,75.78,12z"),
+            ExternalDestination.Search("Exampletown"),
+            ExternalMapLink.fromViewData("https://www.google.com/maps/dir/Springfield/Exampletown/@51.5074,-0.1278,12z"),
         )
         assertEquals(
-            ExternalDestination.Point("Destination", LatLon(11.8745, 75.3704)),
-            ExternalMapLink.fromViewData("https://www.google.com/maps?daddr=11.8745,75.3704"),
+            ExternalDestination.Point("Destination", LatLon(48.8566, 2.3522)),
+            ExternalMapLink.fromViewData("https://www.google.com/maps?daddr=48.8566,2.3522"),
         )
     }
 
@@ -178,15 +178,15 @@ class ExternalMapLinkTest {
     @Test
     fun `control characters are stripped from labels`() {
         val dest = ExternalMapLink.fromViewData(
-            "https://www.google.com/maps/place/Calicut%01Beach/@11.25,75.78,17z",
+            "https://www.google.com/maps/place/Exampletown%01Beach/@51.5074,-0.1278,17z",
         ) as ExternalDestination.Point
-        assertEquals("Calicut Beach", dest.label)
+        assertEquals("Example Beach", dest.label)
     }
 
     @Test
     fun `labels are capped`() {
         val long = "x".repeat(300)
-        val dest = ExternalMapLink.fromViewData("https://www.google.com/maps/$long/@11.25,75.78")
+        val dest = ExternalMapLink.fromViewData("https://www.google.com/maps/$long/@51.5074,-0.1278")
         assertEquals(ExternalDestination.Point("Map pin", LatLon(11.25, 75.78)), dest)
         val search = ExternalMapLink.fromSharedText("y".repeat(300))
         assertEquals(120, (search as ExternalDestination.Search).label.length)
@@ -195,12 +195,12 @@ class ExternalMapLinkTest {
     @Test
     fun `maps subdomain root query params parse without a maps path prefix`() {
         assertEquals(
-            ExternalDestination.Point("Map pin", LatLon(12.9716, 77.5946)),
-            ExternalMapLink.fromViewData("https://maps.google.com/?q=12.9716,77.5946"),
+            ExternalDestination.Point("Map pin", LatLon(51.5074, -0.1278)),
+            ExternalMapLink.fromViewData("https://maps.google.com/?q=51.5074,-0.1278"),
         )
         assertEquals(
-            ExternalDestination.Point("Destination", LatLon(11.8745, 75.3704)),
-            ExternalMapLink.fromViewData("https://maps.google.com/?daddr=11.8745,75.3704"),
+            ExternalDestination.Point("Destination", LatLon(48.8566, 2.3522)),
+            ExternalMapLink.fromViewData("https://maps.google.com/?daddr=48.8566,2.3522"),
         )
     }
 
@@ -216,6 +216,6 @@ class ExternalMapLinkTest {
             ExternalDestination.Point("Map pin", LatLon(-23.5505, -46.6333)),
             ExternalMapLink.fromViewData("https://maps.google.com.br/?q=-23.5505,-46.6333"),
         )
-        assertNull(ExternalMapLink.fromViewData("https://google.com.evil.com/maps/@11.25,75.78"))
+        assertNull(ExternalMapLink.fromViewData("https://google.com.evil.com/maps/@51.5074,-0.1278"))
     }
 }
