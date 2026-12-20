@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import org.json.JSONArray
@@ -49,6 +50,7 @@ class NavRepository(
     private val http: HttpGet,
     private val userAgent: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val retryDelayMs: Long = NOMINATIM_RETRY_DELAY_MS,
 ) {
 
     /**
@@ -75,7 +77,12 @@ class NavRepository(
     suspend fun searchPlacesFuzzy(query: String, limit: Int = 8, near: LatLon? = null): List<PlaceResult> {
         var hits = searchPlaces(query, limit, near)
         for (variant in loosenQueryVariants(query)) {
-            if (hits.isEmpty()) hits = searchPlaces(variant, limit, near)
+            if (hits.isEmpty()) {
+                // Nominatim allows at most ~1 request/second per app:
+                // space the loosened retries out instead of bursting.
+                if (retryDelayMs > 0L) delay(retryDelayMs)
+                hits = searchPlaces(variant, limit, near)
+            }
         }
         return hits
     }
@@ -155,6 +162,9 @@ internal fun searchUrl(query: String, limit: Int, near: LatLon?): String {
 }
 
 private const val VIEWBOX_HALF_DEGREES = 0.5
+
+/** Spacing between fuzzy retries, respecting Nominatim's 1 req/s policy. */
+private const val NOMINATIM_RETRY_DELAY_MS = 1_100L
 
 /**
  * Loosened forms of [query] to retry after an empty search, in order:

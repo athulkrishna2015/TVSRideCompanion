@@ -109,16 +109,13 @@ class NavigationBridge(
         secondTextRowChars = rows.second
     }
 
+    // Written by setFindMyScooter (service thread), read by the ping loop.
+    @Volatile
     private var findMy = false
 
-    // The loop's carried state; see NavTickState for what each one is for.
-    // Kept as separate fields, each written where it always was, so the
-    // extraction of planNavTick changed no ordering of these writes.
-    private var maneuverTick = 0
-    private var streetTick = 0
-    private var lastManeuverKey: String? = null
-    private var lastStreetKey: String? = null
-    private var lastPictogramName: String? = null
+    // The nav loop's carried state (see NavTickState) lives in loop locals
+    // inside startNavigation: single-threaded by construction, and a fresh
+    // start re-initialises it instead of needing a reset path here.
 
     /**
      * Start the keepalive. The cluster drops the link if the presence packet
@@ -176,6 +173,11 @@ class NavigationBridge(
         var showing = false
 
         controlJob = scope.launch {
+            var maneuverTick = 0
+            var streetTick = 0
+            var lastManeuverKey: String? = null
+            var lastStreetKey: String? = null
+            var lastPictogramName: String? = null
             _hud.update { it.copy(active = true, navigationDataId = navigationDataId) }
             while (isActive) {
                 // What to send is decided in planNavTick; this loop owns the
@@ -276,15 +278,22 @@ class NavigationBridge(
         return ble.write(bytes)
     }
 
-    fun stopNavigation() {
+    /**
+     * Stop the loop. [sendEndFrames] (explicit rider stop only — the link
+     * is still up) also sends the driver's end-of-route frames so the
+     * cluster clears its nav screen at once instead of holding the last
+     * step; on disconnect it stays false because writes would go nowhere.
+     */
+    fun stopNavigation(sendEndFrames: Boolean = false) {
+        val wasActive = controlJob?.isActive == true
         controlJob?.cancel()
         controlJob = null
-        maneuverTick = 0
-        streetTick = 0
-        lastManeuverKey = null
-        lastStreetKey = null
-        lastPictogramName = null
         _hud.value = HudState(active = false)
+        if (sendEndFrames && wasActive) {
+            scope.launch {
+                driver.buildNavEnd().forEach { ble.write(it) }
+            }
+        }
     }
 
     fun onInstruction(step: NavInstruction?) {

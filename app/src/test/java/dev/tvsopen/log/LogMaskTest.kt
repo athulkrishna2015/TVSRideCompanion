@@ -2,6 +2,7 @@
 
 package dev.tvsopen.log
 
+import dev.tvsopen.protocol.ClusterFrames
 import dev.tvsopen.protocol.PacketBuilder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -49,6 +50,21 @@ class LogMaskTest {
         val redacted = Log.redact(line)
         assertTrue("street leaked: $redacted", "Beach Road" !in redacted)
         assertTrue("prefix kept: $redacted", redacted.contains("announce bucket"))
+    }
+
+    @Test
+    @Test
+    fun `21-byte caller frame masks byte 19 while keeping terminator at byte 20`() {
+        val frames = ClusterFrames.callerFrames(null, null, "1234567890123456Z")
+        val frame = frames.single()
+        assertEquals(21, frame.size)
+        val masked = Log.maskPiiFrame(frame)
+        assertEquals(21, masked.size)
+        assertEquals(0x5B, masked[0].toInt() and 0xFF)
+        assertEquals(0x43, masked[1].toInt() and 0xFF)
+        assertEquals(0xFF.toByte(), masked[20])
+        val payload = String(masked.copyOfRange(2, 20), Charsets.UTF_8).trimEnd('\u0000')
+        assertTrue("trailing byte leaked: $payload", "Z" !in payload && "123456" !in payload)
     }
 
     @Test

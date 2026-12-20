@@ -17,10 +17,11 @@ import java.net.URL
 data class PlaceResult(val label: String, val at: LatLon)
 
 /**
- * User-Agent sent to Nominatim and OSRM. Same value the app has always
- * sent: its application id.
+ * User-Agent sent to Nominatim and OSRM. Nominatim's usage policy asks
+ * for a descriptive UA identifying the app with a reachable URL;
+ * a bare application id reads as generic/scripted traffic.
  */
-const val NAV_USER_AGENT = "dev.tvsopen"
+const val NAV_USER_AGENT = "TVSRide (+https://github.com/athulkrishna2015/TVSRideCompanion)"
 
 /**
  * One blocking HTTP GET returning the response body.

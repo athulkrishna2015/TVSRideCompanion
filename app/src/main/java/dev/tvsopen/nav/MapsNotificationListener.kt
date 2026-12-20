@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
 import dev.tvsopen.log.Log
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.MusicInfo
@@ -127,7 +128,7 @@ class MapsNotificationListener : NotificationListenerService() {
                 hasIncomingCallExtras =
                     extras.containsKey("android.telecom.extra.INCOMING_CALL_EXTRAS") ||
                         extras.containsKey("android.telecom.extra.INCOMING_CALL_ADDRESS"),
-                hasMessagingStyle = extractMessagingStyle(extras) != null,
+                hasMessagingStyle = extractMessagingStyle(n.notification) != null,
                 isGroupSummary = n.notification?.let { (it.flags and Notification.FLAG_GROUP_SUMMARY) != 0 } == true,
             ),
             MirrorPolicy(
@@ -165,7 +166,9 @@ class MapsNotificationListener : NotificationListenerService() {
                 missed = category == Notification.CATEGORY_MISSED_CALL ||
                     title.contains("missed", ignoreCase = true),
             )
-            NotificationKind.MESSAGE -> postMessage(n.key, pkg, extras, title)
+            NotificationKind.MESSAGE -> postMessage(
+                n.key, pkg, n.notification, title, bigText.ifBlank { text },
+            )
             NotificationKind.IGNORED -> Unit
         }
     }
@@ -304,9 +307,15 @@ class MapsNotificationListener : NotificationListenerService() {
         )
     }
 
-    private fun postMessage(key: String, pkg: String, extras: Bundle, title: String) {
+    private fun postMessage(
+        key: String,
+        pkg: String,
+        notification: Notification?,
+        title: String,
+        fallbackBody: String,
+    ) {
         if (replaying || !alertDedup.firstTime("msg:$key")) return
-        val info = extractMessageInfo(extras, title)
+        val info = extractMessageInfo(notification, title, fallbackBody)
         val app = appLabel(pkg)
         val withText = RidePrefs.load(this).mirrorMessageText && info.body.isNotBlank()
         val display = when {
@@ -331,30 +340,24 @@ class MapsNotificationListener : NotificationListenerService() {
         )
     }
 
-    private data class MessageInfo(val title: String, val count: Int, val body: String = "")
+    internal data class MessageInfo(val title: String, val count: Int, val body: String = "")
 
-    private fun extractMessageInfo(extras: Bundle, fallbackTitle: String): MessageInfo {
-        val style = extractMessagingStyle(extras)
-        if (style != null) {
-            val conv = style.conversationTitle?.toString()?.trim().orEmpty()
-            val messages = style.messages
-            val count = messages.size
-            val newest = messages.lastOrNull()
-            val sender = conv.ifBlank {
-                newest?.senderPerson?.name?.toString()?.trim().orEmpty()
-            }
-            val body = newest?.text?.toString()?.trim().orEmpty()
-            return MessageInfo(sender.ifBlank { fallbackTitle }, count.coerceAtLeast(1), body)
+    private fun extractMessageInfo(
+        notification: Notification?,
+        fallbackTitle: String,
+        fallbackBody: String,
+    ): MessageInfo = resolveMessageInfo(
+        style = extractMessagingStyle(notification),
+        fallbackTitle = fallbackTitle,
+        fallbackBody = fallbackBody,
+    )
+
+    private fun extractMessagingStyle(notification: Notification?): NotificationCompat.MessagingStyle? =
+        notification?.let {
+            runCatching {
+                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it)
+            }.getOrNull()
         }
-        return MessageInfo(fallbackTitle, 1, fallbackTitle)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun extractMessagingStyle(extras: Bundle): Notification.MessagingStyle? {
-        val p = extras.getParcelable<android.os.Parcelable>("android.messagingStyle")
-            ?: extras.getParcelable<android.os.Parcelable>(EXTRA_MESSAGING_STYLE_KEY)
-        return p as? Notification.MessagingStyle
-    }
 
     private fun appLabel(pkg: String): String = when (pkg) {
         "com.whatsapp" -> "WhatsApp"
@@ -611,7 +614,29 @@ class MapsNotificationListener : NotificationListenerService() {
         // category, telecom extras, MessagingStyle and the rider's own selections
         // in More decide what gets mirrored.
 
-        private const val EXTRA_MESSAGING_STYLE_KEY = "android.messagingStyle"
+        /**
+         * MessagingStyle → display info, pure so the fallback rules are
+         * unit-tested: without a style the body is the notification's own
+         * text (never the title relabelled as the body).
+         */
+        internal fun resolveMessageInfo(
+            style: NotificationCompat.MessagingStyle?,
+            fallbackTitle: String,
+            fallbackBody: String,
+        ): MessageInfo {
+            if (style != null) {
+                val conv = style.conversationTitle?.toString()?.trim().orEmpty()
+                val messages = style.messages
+                val count = messages.size
+                val newest = messages.lastOrNull()
+                val sender = conv.ifBlank {
+                    newest?.person?.name?.toString()?.trim().orEmpty()
+                }
+                val body = newest?.text?.toString()?.trim().orEmpty()
+                return MessageInfo(sender.ifBlank { fallbackTitle }, count.coerceAtLeast(1), body)
+            }
+            return MessageInfo(fallbackTitle, 1, fallbackBody.ifBlank { fallbackTitle })
+        }
 
         /**
          * How long a cancelled navigation notification is given to be replaced.

@@ -34,7 +34,8 @@ class NavRepositoryTest {
         }
     }
 
-    private fun repo(http: HttpGet) = NavRepository(http, "test-agent/1", Dispatchers.Unconfined)
+    private fun repo(http: HttpGet, retryDelayMs: Long = 0L) =
+        NavRepository(http, "test-agent/1", Dispatchers.Unconfined, retryDelayMs = retryDelayMs)
 
     private val from = LatLon(11.2588, 75.7804)
     private val to = LatLon(11.8745, 75.3704)
@@ -120,6 +121,18 @@ class NavRepositoryTest {
     }
 
     @Test
+    fun `fuzzy search spaces retries by retryDelayMs`() = runBlocking {
+        var calls = 0
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
+        val http = FakeHttp { if (++calls == 1) "[]" else hit }
+        val startMs = System.nanoTime() / 1_000_000L
+        repo(http, retryDelayMs = 40L).searchPlacesFuzzy("Kozhikode Bea")
+        val elapsedMs = System.nanoTime() / 1_000_000L - startMs
+        assertEquals(2, http.urls.size)
+        assertTrue("expected >= 30 ms spacing, got ${elapsedMs}ms", elapsedMs >= 30L)
+    }
+
+    @Test
     fun `fuzzy search does not retry after a hit`() = runBlocking {
         val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
         val http = FakeHttp { hit }
@@ -161,8 +174,11 @@ class NavRepositoryTest {
     }
 
     @Test
-    fun `production user agent is the application id`() {
-        assertEquals("dev.tvsopen", NAV_USER_AGENT)
+    fun `production user agent identifies the app with a contact URL`() {
+        assertEquals(
+            "TVSRide (+https://github.com/athulkrishna2015/TVSRideCompanion)",
+            NAV_USER_AGENT,
+        )
     }
 
     // ---- parsing ----------------------------------------------------------

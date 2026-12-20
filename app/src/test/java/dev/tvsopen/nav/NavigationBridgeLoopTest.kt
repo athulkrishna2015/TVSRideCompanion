@@ -372,6 +372,28 @@ class NavigationBridgeLoopTest {
     }
 
     @Test
+    fun `stopNavigation with sendEndFrames writes driver nav-end frames once`() = runBlocking {
+        val written = ArrayList<ByteArray>()
+        val writer = FrameWriter { bytes ->
+            written += bytes.copyOf()
+            true
+        }
+        val driver = NtorqDriver()
+        val bridge = NavigationBridge(
+            writer, this, driver,
+            controlIntervalMs = hour,
+            textSwapIntervalMs = hour,
+        )
+        bridge.startNavigation()
+        bridge.stopNavigation(sendEndFrames = true)
+        val expected = driver.buildNavEnd().map { b -> b.joinToString("") { "%02X".format(it) } }
+        // Let the launched end-frame coroutine finish on the runBlocking dispatcher.
+        kotlinx.coroutines.yield()
+        val actual = written.takeLast(expected.size).map { b -> b.joinToString("") { "%02X".format(it) } }
+        assertEquals(expected, actual)
+    }
+
+    @Test
     fun `the hud reports the navigation data id while active and resets on stop`() {
         val r = record(NtorqDriver(), short, 3, controlIntervalMs = hour, textSwapIntervalMs = 1)
         assertEquals(true, r.hud.active)

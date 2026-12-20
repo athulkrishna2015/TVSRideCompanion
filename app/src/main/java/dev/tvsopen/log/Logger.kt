@@ -594,7 +594,10 @@ internal class Logger(
             if ((bytes[1].toInt() and 0xFF) !in PII_DATA_IDS) return bytes
             val masked = bytes.copyOf()
             val tag = "[REDACTED]".toByteArray()
-            for (i in 2 until minOf(19, masked.size)) {
+            // To the byte before the terminator, whatever the frame length:
+            // a fixed 19 leaked the last payload byte of 21-byte frames.
+            val payloadEnd = (masked.size - 1).coerceAtLeast(2)
+            for (i in 2 until payloadEnd) {
                 masked[i] = tag.getOrNull(i - 2) ?: 0
             }
             return masked
