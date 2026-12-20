@@ -133,39 +133,61 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- External map links open in in-app navigation instead of
-                 forcing Google Maps. Parsing is allowlisted and bounded
-                 (ExternalMapLink); no autoVerify, so the system chooser
-                 still decides — the app never claims these links. -->
+        </activity>
+
+        <!-- External map links land here, never on MainActivity: the
+             trampoline parses (allowlisted, bounded — ExternalMapLink),
+             forwards a fresh explicit intent, and finishes, so the app
+             keeps its own task stack. The https filters are unverified
+             App Links (google.com cannot be claimed); geo: and Share
+             are the reliable entry points. Hosts needing /maps and
+             hosts matching any path are separate filters — one filter's
+             <data> elements merge into a Cartesian product. -->
+        <activity
+            android:name=".ui.DeepLinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/open_in_tvsride"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="geo" />
             </intent-filter>
+            <intent-filter android:label="@string/navigate_in_tvsride">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
+                    android:host="maps.google.com" />
+                <data
+                    android:scheme="https"
                     android:host="maps.app.goo.gl" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
                     android:host="www.google.com"
                     android:pathPrefix="/maps" />
                 <data
                     android:scheme="https"
-                    android:host="maps.google.com" />
-                <data
-                    android:scheme="https"
                     android:host="google.com"
                     android:pathPrefix="/maps" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data
+                    android:scheme="https"
+                    android:host="goo.gl"
+                    android:pathPrefix="/maps" />
             </intent-filter>
         </activity>
 

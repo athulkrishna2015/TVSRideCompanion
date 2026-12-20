@@ -131,6 +131,8 @@ internal data class MapNavUiState(
     val bearingDeg: Float? = null,
     val navigating: Boolean = false,
     val progress: NavProgress? = null,
+    /** Label of an external destination waiting on the replace prompt. */
+    val replacePromptLabel: String? = null,
 ) {
     val route: RouteData? get() = routes.getOrNull(routeIdx)
 
@@ -569,7 +571,16 @@ internal class MapNavViewModel(
         tickJob?.cancel()
         liveSearchJob?.cancel()
         offRoute.reset()
-        _state.update { it.copy(navigating = false, routes = emptyList(), routeIdx = 0, progress = null) }
+        pendingReplace = null
+        _state.update {
+            it.copy(
+                navigating = false,
+                routes = emptyList(),
+                routeIdx = 0,
+                progress = null,
+                replacePromptLabel = null,
+            )
+        }
         if (hud.provider == IN_APP_PROVIDER) {
             hud.update { it.copy(active = false) }
         }
@@ -610,8 +621,38 @@ internal class MapNavViewModel(
 
     fun pickResult(hit: PlaceResult) = setDestination(hit.label, hit.at)
 
-    /** A place handed in by an external map link (exact coordinates). */
-    fun openExternalPoint(label: String, at: LatLon) = setDestination(label, at)
+    private var pendingReplace: Pair<String, LatLon>? = null
+
+    /**
+     * A place handed in by an external map link (exact coordinates).
+     * While a route is active this must not silently overwrite it: the
+     * rider gets a replace prompt instead (see [replacePromptLabel]).
+     */
+    fun openExternalPoint(label: String, at: LatLon) {
+        if (_state.value.navigating) {
+            pendingReplace = label to at
+            _state.update { it.copy(replacePromptLabel = label) }
+        } else {
+            setDestination(label, at)
+        }
+    }
+
+    /** Rider confirmed replacing the active route with the linked place. */
+    fun confirmReplaceExternal() {
+        val pending = pendingReplace
+        pendingReplace = null
+        _state.update { it.copy(replacePromptLabel = null) }
+        if (pending != null) {
+            stopNav()
+            setDestination(pending.first, pending.second)
+        }
+    }
+
+    /** Rider kept the active route; the linked place is dropped. */
+    fun dismissReplaceExternal() {
+        pendingReplace = null
+        _state.update { it.copy(replacePromptLabel = null) }
+    }
 
     fun pickRecent(entry: String) {
         val (label, at) = parseRecent(entry) ?: return

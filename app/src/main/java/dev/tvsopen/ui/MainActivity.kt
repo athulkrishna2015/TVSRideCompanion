@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.log.Log
-import dev.tvsopen.nav.maps.ExternalMapLink
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.transport.RideService
@@ -39,6 +38,9 @@ import dev.tvsopen.ui.theme.ThemePrefs
  * the companion-association dialog ([CompanionAssociation]), the scanner, the
  * launch-time reconnect, and exit.
  */
+// Single-activity host: lifecycle, permissions, scanner, pairing and the
+// external-link handoff all land here by platform necessity.
+@Suppress("TooManyFunctions")
 class MainActivity : AppCompatActivity() {
 
     private val viewModel: AppViewModel by viewModels { AppViewModel.factory(application) }
@@ -90,7 +92,7 @@ class MainActivity : AppCompatActivity() {
 
         val actions = buildActions()
         setContent { Content(actions) }
-        externalDestinationFrom(intent)?.let { dest ->
+        NavTargetIntent.readAndClear(intent)?.let { dest ->
             viewModel.onExternalDestination(dest)
             Log.i("App", "external map link opened")
         }
@@ -98,10 +100,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // singleTop: a link tapped while the app is already up arrives
-        // here, not in onCreate — same validated handling either way.
+        // singleTop: the trampoline's forwarded intent arrives here when
+        // the app is already up — same validated handling as onCreate.
         setIntent(intent)
-        externalDestinationFrom(intent)?.let { dest ->
+        NavTargetIntent.readAndClear(intent)?.let { dest ->
             viewModel.onExternalDestination(dest)
             Log.i("App", "external map link opened")
         }
@@ -326,15 +328,4 @@ class MainActivity : AppCompatActivity() {
         const val STATE_SCANNING = "scanning"
         const val STATE_AUTO_CONNECT_TRIED = "auto_connect_tried"
     }
-}
-
-/**
- * External map links (VIEW geo:/maps URLs, shared text). Only the
- * allowlisted actions are read; the parser re-validates scheme/host
- * and bounds, and the destination text itself is never logged.
- */
-private fun externalDestinationFrom(source: Intent?) = when (source?.action) {
-    Intent.ACTION_VIEW -> ExternalMapLink.fromViewData(source.dataString)
-    Intent.ACTION_SEND -> ExternalMapLink.fromSharedText(source.getStringExtra(Intent.EXTRA_TEXT))
-    else -> null
 }

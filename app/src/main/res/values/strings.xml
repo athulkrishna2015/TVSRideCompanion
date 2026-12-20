@@ -64,6 +64,8 @@
     <string name="more_caller_repeat_title">Caller repeat</string>
     <string name="more_caller_repeat_body">How often the caller row repeats while a call rings. The official app uses 80 ms. Applies to the next call.</string>
     <string name="more_cadence_restore">Restore cadence defaults</string>
+    <string name="open_in_tvsride">Open in TVSRide</string>
+    <string name="navigate_in_tvsride">Navigate in TVSRide</string>
     <string name="cadence_custom_ms">Custom value</string>
     <string name="cadence_custom_hint">Custom values are clamped to a safe range.</string>
 

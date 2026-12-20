@@ -132,6 +132,58 @@ class ExternalMapLinkTest {
     }
 
     @Test
+    fun `pinned data coordinates win over the viewport centre`() {
+        assertEquals(
+            ExternalDestination.Point("Test", LatLon(11.2588, 75.7804)),
+            ExternalMapLink.fromViewData(
+                "https://www.google.com/maps/place/Test/@11.2600,75.7800,17z/data=!3d11.2588!4d75.7804",
+            ),
+        )
+    }
+
+    @Test
+    fun `spoofed hosts and userinfo tricks are rejected`() {
+        assertNull(ExternalMapLink.fromViewData("https://google.com.evil.com/maps/@11.25,75.78"))
+        assertNull(ExternalMapLink.fromViewData("https://evilgoogle.com/maps/@11.25,75.78"))
+        assertNull(ExternalMapLink.fromViewData("https://google.com@evil.com/maps/@11.25,75.78"))
+        assertNull(ExternalMapLink.fromViewData("https://www.google.com@evil.com/maps/@11.25,75.78"))
+    }
+
+    @Test
+    fun `null island alone is not a destination`() {
+        assertNull(ExternalMapLink.fromViewData("geo:0,0"))
+        assertEquals(
+            ExternalDestination.Point("Map pin", LatLon(11.2588, 75.7804)),
+            ExternalMapLink.fromViewData("geo:0,0?q=11.2588,75.7804"),
+        )
+    }
+
+    @Test
+    fun `legacy dir path destination and daddr param parse`() {
+        assertEquals(
+            ExternalDestination.Search("Calicut"),
+            ExternalMapLink.fromViewData("https://www.google.com/maps/dir/Kozhikode/Calicut/@11.25,75.78,12z"),
+        )
+        assertEquals(
+            ExternalDestination.Point("Destination", LatLon(11.8745, 75.3704)),
+            ExternalMapLink.fromViewData("https://www.google.com/maps?daddr=11.8745,75.3704"),
+        )
+    }
+
+    @Test
+    fun `oversized input is capped before parsing`() {
+        assertNull(ExternalMapLink.fromViewData("geo:" + "x".repeat(3000) + ",1"))
+    }
+
+    @Test
+    fun `control characters are stripped from labels`() {
+        val dest = ExternalMapLink.fromViewData(
+            "https://www.google.com/maps/place/Calicut%01Beach/@11.25,75.78,17z",
+        ) as ExternalDestination.Point
+        assertEquals("Calicut Beach", dest.label)
+    }
+
+    @Test
     fun `labels are capped`() {
         val long = "x".repeat(300)
         val dest = ExternalMapLink.fromViewData("https://www.google.com/maps/$long/@11.25,75.78")

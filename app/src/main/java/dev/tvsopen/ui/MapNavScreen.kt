@@ -210,6 +210,22 @@ fun MapNavScreen(
         onConsumed = onExternalConsumed,
     )
 
+    // An external link arrived mid-route: never silently overwrite the
+    // active navigation; the rider chooses.
+    state.replacePromptLabel?.let { label ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissReplaceExternal() },
+            title = { Text("Replace active route?") },
+            text = { Text("Navigation is in progress. Replace it with \u201C$label\u201D?") },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmReplaceExternal() }) { Text("Replace") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.dismissReplaceExternal() }) { Text("Keep current route") }
+            },
+        )
+    }
+
     // A started navigation is a fresh follow session: forget any pan
     // recorded before it.
     LaunchedEffect(navigating) {
