@@ -53,7 +53,6 @@ class LogMaskTest {
     }
 
     @Test
-    @Test
     fun `21-byte caller frame masks byte 19 while keeping terminator at byte 20`() {
         val frames = ClusterFrames.callerFrames(null, null, "1234567890123456Z")
         val frame = frames.single()

@@ -191,4 +191,31 @@ class ExternalMapLinkTest {
         val search = ExternalMapLink.fromSharedText("y".repeat(300))
         assertEquals(120, (search as ExternalDestination.Search).label.length)
     }
+
+    @Test
+    fun `maps subdomain root query params parse without a maps path prefix`() {
+        assertEquals(
+            ExternalDestination.Point("Map pin", LatLon(12.9716, 77.5946)),
+            ExternalMapLink.fromViewData("https://maps.google.com/?q=12.9716,77.5946"),
+        )
+        assertEquals(
+            ExternalDestination.Point("Destination", LatLon(11.8745, 75.3704)),
+            ExternalMapLink.fromViewData("https://maps.google.com/?daddr=11.8745,75.3704"),
+        )
+    }
+
+    @Test
+    fun `regional com-cc google domains are accepted while spoofed suffixes stay rejected`() {
+        assertEquals(
+            ExternalDestination.Point("Sydney", LatLon(-33.8688, 151.2093)),
+            ExternalMapLink.fromViewData(
+                "https://www.google.com.au/maps/place/Sydney/@-33.8688,151.2093,15z",
+            ),
+        )
+        assertEquals(
+            ExternalDestination.Point("Map pin", LatLon(-23.5505, -46.6333)),
+            ExternalMapLink.fromViewData("https://maps.google.com.br/?q=-23.5505,-46.6333"),
+        )
+        assertNull(ExternalMapLink.fromViewData("https://google.com.evil.com/maps/@11.25,75.78"))
+    }
 }

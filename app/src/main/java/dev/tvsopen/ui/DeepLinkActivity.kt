@@ -18,7 +18,9 @@ import android.os.Bundle
 import dev.tvsopen.log.Log
 import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.nav.maps.ExternalMapLink
-import dev.tvsopen.nav.maps.LatLon
+import dev.tvsopen.nav.maps.cleanLabel
+import dev.tvsopen.nav.maps.inRange
+import dev.tvsopen.nav.maps.searchOrNull
 
 class DeepLinkActivity : Activity() {
 
@@ -26,7 +28,7 @@ class DeepLinkActivity : Activity() {
         super.onCreate(savedInstanceState)
         val dest = when (intent?.action) {
             Intent.ACTION_VIEW -> ExternalMapLink.fromViewData(intent.dataString)
-            Intent.ACTION_SEND -> if (intent.type == "text/plain") {
+            Intent.ACTION_SEND -> if (intent.type?.startsWith("text/plain", ignoreCase = true) == true) {
                 ExternalMapLink.fromSharedText(intent.getStringExtra(Intent.EXTRA_TEXT))
             } else {
                 null
@@ -89,18 +91,21 @@ internal object NavTargetIntent {
         if (intent?.action != ACTION) return null
         val dest = when (intent.getStringExtra(EXTRA_KIND)) {
             KIND_POINT -> {
-                val lat = intent.getDoubleExtra(EXTRA_LAT, Double.NaN)
-                val lon = intent.getDoubleExtra(EXTRA_LON, Double.NaN)
-                val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
-                if (lat.isFinite() && lon.isFinite() && label.isNotBlank()) {
-                    ExternalDestination.Point(label, LatLon(lat, lon))
+                // Extras are re-validated here, not trusted from the
+                // trampoline: MainActivity is exported, so anyone can
+                // hand-craft this action with forged coordinates/labels.
+                val at = inRange(
+                    intent.getDoubleExtra(EXTRA_LAT, Double.NaN),
+                    intent.getDoubleExtra(EXTRA_LON, Double.NaN),
+                )
+                val rawLabel = intent.getStringExtra(EXTRA_LABEL)
+                if (at != null && !rawLabel.isNullOrBlank()) {
+                    ExternalDestination.Point(cleanLabel(rawLabel), at)
                 } else {
                     null
                 }
             }
-            KIND_SEARCH -> intent.getStringExtra(EXTRA_LABEL)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { ExternalDestination.Search(it) }
+            KIND_SEARCH -> intent.getStringExtra(EXTRA_LABEL)?.let(::searchOrNull)
             else -> null
         }
         EXTRA_KEYS.forEach(intent::removeExtra)

@@ -91,7 +91,9 @@ private fun parseGoogleUrl(raw: String): ExternalDestination? {
     val pathAndQuery = "/" + afterScheme.substringAfter("/", "")
     val path = pathAndQuery.substringBefore("?")
     val params = parseParams(pathAndQuery.substringAfter('?', ""))
-    val hostOk = GOOGLE_HOST.matches(host) && path.startsWith("/maps")
+    // maps.* hosts serve query-style URLs at the root (/?q=...), so the
+    // /maps path requirement only applies to the bare google hosts.
+    val hostOk = GOOGLE_HOST.matches(host) && (host.startsWith("maps.") || path.startsWith("/maps"))
     val usable = '@' !in authority && host !in SHORT_LINK_HOSTS && hostOk
     return if (usable) {
         googleDestination(params)
@@ -147,12 +149,8 @@ private fun googleDirDestination(path: String): ExternalDestination? {
 
 private fun googleSearchDestination(path: String, params: Map<String, String>): ExternalDestination? {
     val fromParams = (params["q"] ?: params["query"])?.takeIf { parseCoordPair(it) == null }
-    val fromDirPath = DIR_PATH.find(path)?.groupValues?.get(1)
-        ?.split('/')?.lastOrNull { it.isNotBlank() && !it.startsWith("data=") }
-        ?.let(::decode)
-        ?.takeIf { parseCoordPair(it) == null }
     val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let { cleanLabel(decode(it)) }
-    return (fromParams ?: fromDirPath)?.let(::searchOrNull) ?: placeName?.let(::searchOrNull)
+    return fromParams?.let(::searchOrNull) ?: placeName?.let(::searchOrNull)
 }
 
 private fun parenLabel(text: String, fallback: String): String =

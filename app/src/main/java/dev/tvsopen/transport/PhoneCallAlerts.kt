@@ -34,17 +34,6 @@ internal object PhoneCallAlerts {
     }
 
     /**
-     * Decide what one `PHONE_STATE` broadcast does.
-     *
-     * The platform sends RINGING twice when the app may read the call log: once
-     * without the number and once with it. Without that permission only the
-     * first arrives, so it posts a nameless alert rather than nothing.
-     *
-     * @param number `EXTRA_INCOMING_NUMBER`, null or blank when withheld.
-     * @param current the alert the cluster is showing now.
-     * @param contactName the contact name for [number], when one is known.
-     */
-    /**
      * True only when a ringing broadcast will actually use a contact lookup:
      * mirroring on, ringing, not superseded by a notification alert, a
      * number present, and not a duplicate of the alert already posted.
@@ -66,6 +55,17 @@ internal object PhoneCallAlerts {
             !(current?.key == KEY && current.subtitle == num)
     }
 
+    /**
+     * Decide what one `PHONE_STATE` broadcast does.
+     *
+     * The platform sends RINGING twice when the app may read the call log: once
+     * without the number and once with it. Without that permission only the
+     * first arrives, so it posts a nameless alert rather than nothing.
+     *
+     * @param number `EXTRA_INCOMING_NUMBER`, null or blank when withheld.
+     * @param current the alert the cluster is showing now.
+     * @param contactName the contact name for [number], when one is known.
+     */
     @Suppress("LongParameterList") // every input of the decision, so the test states it all
     fun decide(
         state: String?,

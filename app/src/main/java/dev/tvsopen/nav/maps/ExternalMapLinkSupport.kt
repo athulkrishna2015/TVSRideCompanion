@@ -14,7 +14,7 @@ private const val MAX_LATITUDE = 90.0
 private const val MAX_LONGITUDE = 180.0
 
 internal val SHORT_LINK_HOSTS = setOf("maps.app.goo.gl", "goo.gl")
-internal val GOOGLE_HOST = Regex("""^(www\.|maps\.)?google\.(com|co\.[a-z]{2}|[a-z]{2})$""")
+internal val GOOGLE_HOST = Regex("""^(www\.|maps\.)?google\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$""")
 internal val WHITESPACE = Regex("\\s+")
 internal val AT_COORDS = Regex("""@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)""")
 internal val PIN_COORDS = Regex("""!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)""")
@@ -38,10 +38,11 @@ private fun finitePair(latText: String, lonText: String): Pair<Double, Double>? 
         lonText.toDoubleOrNull()?.takeIf(Double::isFinite)?.let { lon -> lat to lon }
     }
 
-private fun inRange(lat: Double, lon: Double): LatLon? {
+internal fun inRange(lat: Double, lon: Double): LatLon? {
     val rangesOk = lat in -MAX_LATITUDE..MAX_LATITUDE && lon in -MAX_LONGITUDE..MAX_LONGITUDE
+    val finite = lat.isFinite() && lon.isFinite()
     val nullIsland = kotlin.math.abs(lat) < NULL_ISLAND_EPSILON && kotlin.math.abs(lon) < NULL_ISLAND_EPSILON
-    return if (rangesOk && !nullIsland) LatLon(lat, lon) else null
+    return if (rangesOk && finite && !nullIsland) LatLon(lat, lon) else null
 }
 
 private const val NULL_ISLAND_EPSILON = 1e-6
