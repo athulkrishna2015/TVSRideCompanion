@@ -73,13 +73,11 @@ class NavRepository(
      * still respected because typing is debounced upstream.
      */
     suspend fun searchPlacesFuzzy(query: String, limit: Int = 8, near: LatLon? = null): List<PlaceResult> {
-        val first = searchPlaces(query, limit, near)
-        if (first.isNotEmpty()) return first
+        var hits = searchPlaces(query, limit, near)
         for (variant in loosenQueryVariants(query)) {
-            val hits = searchPlaces(variant, limit, near)
-            if (hits.isNotEmpty()) return hits
+            if (hits.isEmpty()) hits = searchPlaces(variant, limit, near)
         }
-        return emptyList()
+        return hits
     }
 
     /**

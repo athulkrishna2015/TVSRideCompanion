@@ -90,7 +90,10 @@ class MainActivity : AppCompatActivity() {
 
         val actions = buildActions()
         setContent { Content(actions) }
-        handleExternalIntent(intent)
+        externalDestinationFrom(intent)?.let { dest ->
+            viewModel.onExternalDestination(dest)
+            Log.i("App", "external map link opened")
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -98,22 +101,10 @@ class MainActivity : AppCompatActivity() {
         // singleTop: a link tapped while the app is already up arrives
         // here, not in onCreate — same validated handling either way.
         setIntent(intent)
-        handleExternalIntent(intent)
-    }
-
-    /**
-     * External map links (VIEW geo:/maps URLs, shared text). Only the
-     * allowlisted actions are read; the parser re-validates scheme/host
-     * and bounds, and the destination text itself is never logged.
-     */
-    private fun handleExternalIntent(source: Intent?) {
-        val dest = when (source?.action) {
-            Intent.ACTION_VIEW -> ExternalMapLink.fromViewData(source.dataString)
-            Intent.ACTION_SEND -> ExternalMapLink.fromSharedText(source.getStringExtra(Intent.EXTRA_TEXT))
-            else -> null
-        } ?: return
-        viewModel.onExternalDestination(dest)
-        Log.i("App", "external map link opened")
+        externalDestinationFrom(intent)?.let { dest ->
+            viewModel.onExternalDestination(dest)
+            Log.i("App", "external map link opened")
+        }
     }
 
     /** What the screens can ask the activity to do. */
@@ -335,4 +326,15 @@ class MainActivity : AppCompatActivity() {
         const val STATE_SCANNING = "scanning"
         const val STATE_AUTO_CONNECT_TRIED = "auto_connect_tried"
     }
+}
+
+/**
+ * External map links (VIEW geo:/maps URLs, shared text). Only the
+ * allowlisted actions are read; the parser re-validates scheme/host
+ * and bounds, and the destination text itself is never logged.
+ */
+private fun externalDestinationFrom(source: Intent?) = when (source?.action) {
+    Intent.ACTION_VIEW -> ExternalMapLink.fromViewData(source.dataString)
+    Intent.ACTION_SEND -> ExternalMapLink.fromSharedText(source.getStringExtra(Intent.EXTRA_TEXT))
+    else -> null
 }

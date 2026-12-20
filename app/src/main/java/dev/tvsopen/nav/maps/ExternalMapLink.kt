@@ -26,14 +26,11 @@ sealed interface ExternalDestination {
 
 object ExternalMapLink {
 
-    private const val MAX_LABEL_CHARS = 120
-    private const val MIN_SEARCH_CHARS = 3
-
     /** ACTION_VIEW data (geo: URI or an https maps URL), or null if unusable. */
     fun fromViewData(data: String?): ExternalDestination? {
         val raw = data?.trim().orEmpty()
-        if (raw.isEmpty()) return null
         return when {
+            raw.isEmpty() -> null
             raw.startsWith("geo:", ignoreCase = true) -> parseGeo(raw)
             raw.startsWith("https://", ignoreCase = true) ||
                 raw.startsWith("http://", ignoreCase = true) -> parseGoogleUrl(raw)
@@ -50,11 +47,11 @@ object ExternalMapLink {
         val raw = text?.trim().orEmpty()
         if (raw.isEmpty()) return null
         val tokens = raw.split(Regex("\\s+"))
-        tokens.firstOrNull { it.startsWith("geo:", ignoreCase = true) }
-            ?.let { token -> parseGeo(token.trim(',', '.', ';'))?.let { return it } }
-        tokens.firstOrNull {
-            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-        }?.let { token -> parseGoogleUrl(token.trim(',', '.', ';'))?.let { return it } }
+        val fromToken = tokens.firstOrNull { it.startsWith("geo:", ignoreCase = true) }
+            ?.let { parseGeo(it.trim(',', '.', ';')) }
+            ?: tokens.firstOrNull {
+                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+            }?.let { parseGoogleUrl(it.trim(',', '.', ';')) }
         val withoutLinks = tokens
             .filterNot {
                 it.startsWith("https://", ignoreCase = true) ||
@@ -63,117 +60,131 @@ object ExternalMapLink {
             }
             .joinToString(" ")
             .trim()
-        return searchOrNull(withoutLinks)
+        return fromToken ?: searchOrNull(withoutLinks)
     }
+}
 
-    // ---- geo: ------------------------------------------------------------
+private const val MAX_LABEL_CHARS = 120
+private const val MIN_SEARCH_CHARS = 3
+private const val MAX_LATITUDE = 90.0
+private const val MAX_LONGITUDE = 180.0
+private const val PIN_LABEL = "Map pin"
 
-    private fun parseGeo(raw: String): ExternalDestination? {
-        val rest = raw.substringAfter(':')
-        val coordsPart = rest.substringBefore('?').substringBefore(';')
-        val params = parseParams(rest.substringAfter('?', ""))
-        val q = params["q"]
-        // geo:lat,lon?q=lat,lon(label) and geo:0,0?q=... are common forms.
-        val fromQ = q?.let { parseCoordPair(it) }
-        val fromHead = parseCoordPair(coordsPart)
-        val point = fromQ ?: fromHead
-        if (point != null) {
-            // geo: q=lat,lon(label) labels the point; any other q is a
-            // place name to show; bare coordinates stay a plain pin.
-            val label = q?.substringAfter("(", "")?.substringBefore(")")?.takeIf { '(' in q }
-                ?.let(::cleanLabel)
-                ?: q?.takeIf { parseCoordPair(it) == null }?.let(::cleanLabel)
-                ?: "Map pin"
-            return ExternalDestination.Point(label, point)
-        }
-        return q?.let(::searchOrNull)
+private val AT_COORDS = Regex("""@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)""")
+private val PLACE_NAME = Regex("""/place/([^/]+)""")
+private val GOOGLE_HOST = Regex("google\\.[a-z.]+$")
+
+// ---- geo: ------------------------------------------------------------------
+
+private fun parseGeo(raw: String): ExternalDestination? {
+    val rest = raw.substringAfter(':')
+    val coordsPart = rest.substringBefore('?').substringBefore(';')
+    val params = parseParams(rest.substringAfter('?', ""))
+    val q = params["q"]
+    val point = q?.let(::parseCoordPair) ?: parseCoordPair(coordsPart)
+    return if (point != null) {
+        ExternalDestination.Point(geoLabel(q), point)
+    } else {
+        q?.let(::searchOrNull)
     }
+}
 
-    // ---- google https ------------------------------------------------------
+/** geo: q=lat,lon(label) labels the point; any other q is shown as-is. */
+private fun geoLabel(q: String?): String {
+    val inParens = q?.substringAfter("(", "")?.substringBefore(")")?.takeIf { q.contains('(') }
+    val plain = q?.takeIf { parseCoordPair(it) == null }
+    return cleanLabel(inParens ?: plain ?: PIN_LABEL)
+}
 
-    private fun parseGoogleUrl(raw: String): ExternalDestination? {
-        val afterScheme = raw.substringAfter("://")
-        val host = afterScheme.substringBefore("/").substringBefore("?").lowercase()
-        val pathAndQuery = "/" + afterScheme.substringAfter("/", "")
-        val path = pathAndQuery.substringBefore("?")
-        val params = parseParams(pathAndQuery.substringAfter('?', ""))
-        if (host == "maps.app.goo.gl" || host == "goo.gl") return null
-        if (!isGoogleMapsHost(host) || !path.startsWith("/maps")) return null
+// ---- google https ----------------------------------------------------------
 
-        params["destination"]?.let { dest ->
-            parseCoordPair(dest)?.let { at ->
-                val label = if ('(' in dest) {
-                    cleanLabel(dest.substringAfter("(", "").substringBefore(")"))
-                } else {
-                    "Destination"
-                }
-                return ExternalDestination.Point(label, at)
+private fun parseGoogleUrl(raw: String): ExternalDestination? {
+    val afterScheme = raw.substringAfter("://")
+    val host = afterScheme.substringBefore("/").substringBefore("?").lowercase()
+    val pathAndQuery = "/" + afterScheme.substringAfter("/", "")
+    val path = pathAndQuery.substringBefore("?")
+    val params = parseParams(pathAndQuery.substringAfter('?', ""))
+    if (host == "maps.app.goo.gl" || host == "goo.gl") return null
+    if (!isGoogleMapsHost(host) || !path.startsWith("/maps")) return null
+    return googleDestination(params)
+        ?: googleCoordsDestination(path, params)
+        ?: googleSearchDestination(path, params)
+}
+
+private fun isGoogleMapsHost(host: String): Boolean {
+    val bare = host.removePrefix("www.")
+    return host == "maps.google.com" || GOOGLE_HOST.containsMatchIn(bare)
+}
+
+private fun googleDestination(params: Map<String, String>): ExternalDestination? {
+    val dest = params["destination"] ?: return null
+    val at = parseCoordPair(dest) ?: return searchOrNull(dest)
+    val label = if ('(' in dest) {
+        cleanLabel(dest.substringAfter("(", "").substringBefore(")"))
+    } else {
+        "Destination"
+    }
+    return ExternalDestination.Point(label, at)
+}
+
+private fun googleCoordsDestination(path: String, params: Map<String, String>): ExternalDestination? {
+    val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let(::cleanLabel)
+    val fromPath = AT_COORDS.find(path)
+        ?.let { m -> coordPair(m.groupValues[1], m.groupValues[2]) }
+        ?.let { ExternalDestination.Point(placeName ?: PIN_LABEL, it) }
+    val fromQuery = (params["q"] ?: params["query"])?.let { q ->
+        parseCoordPair(q)?.let { at ->
+            val label = if ('(' in q) {
+                cleanLabel(q.substringAfter("(", "").substringBefore(")"))
+            } else {
+                PIN_LABEL
             }
-            return searchOrNull(dest)
+            ExternalDestination.Point(label, at)
         }
-        val atCoords = AT_COORDS.find(path)?.let { m ->
-            coordPair(m.groupValues[1], m.groupValues[2])
-        }
-        val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let(::cleanLabel)
-        if (atCoords != null) {
-            return ExternalDestination.Point(placeName ?: "Map pin", atCoords)
-        }
-        (params["q"] ?: params["query"])?.let { q ->
-            parseCoordPair(q)?.let { at ->
-                val label = if ('(' in q) {
-                    cleanLabel(q.substringAfter("(", "").substringBefore(")"))
-                } else {
-                    "Map pin"
-                }
-                return ExternalDestination.Point(label, at)
-            }
-            return searchOrNull(q)
-        }
-        return placeName?.let(::searchOrNull)
     }
+    return fromPath ?: fromQuery
+}
 
-    private fun isGoogleMapsHost(host: String): Boolean {
-        val googleSuffix = Regex("google\\.[a-z.]+$")
-        return host == "maps.google.com" ||
-            host == "google.com" ||
-            (host.startsWith("www.") && googleSuffix.containsMatchIn(host.removePrefix("www."))) ||
-            googleSuffix.containsMatchIn(host)
+private fun googleSearchDestination(path: String, params: Map<String, String>): ExternalDestination? {
+    (params["q"] ?: params["query"])?.let { q ->
+        if (parseCoordPair(q) == null) return searchOrNull(q)
     }
+    val placeName = PLACE_NAME.find(path)?.groupValues?.get(1)?.let(::cleanLabel)
+    return placeName?.let(::searchOrNull)
+}
 
-    // ---- helpers -----------------------------------------------------------
+// ---- helpers ---------------------------------------------------------------
 
-    private val AT_COORDS = Regex("""@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)""")
-    private val PLACE_NAME = Regex("""/place/([^/]+)""")
+/** "lat,lon" (optionally followed by "(label)") → point, range-checked. */
+private fun parseCoordPair(text: String): LatLon? {
+    val head = text.trim().substringBefore("(").substringBefore(" ").trim(',')
+    val parts = head.split(",")
+    return if (parts.size == 2) coordPair(parts[0], parts[1]) else null
+}
 
-    /** "lat,lon" (optionally followed by "(label)") → point, range-checked. */
-    private fun parseCoordPair(text: String): LatLon? {
-        val head = text.trim().substringBefore("(").substringBefore(" ").trim(',')
-        val parts = head.split(",")
-        if (parts.size != 2) return null
-        return coordPair(parts[0], parts[1])
+private fun coordPair(latText: String, lonText: String): LatLon? {
+    val lat = latText.toDoubleOrNull()
+    val lon = lonText.toDoubleOrNull()
+    return if (lat != null && lon != null && lat in -MAX_LATITUDE..MAX_LATITUDE && lon in -MAX_LONGITUDE..MAX_LONGITUDE) {
+        LatLon(lat, lon)
+    } else {
+        null
     }
+}
 
-    private fun coordPair(latText: String, lonText: String): LatLon? {
-        val lat = latText.toDoubleOrNull() ?: return null
-        val lon = lonText.toDoubleOrNull() ?: return null
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
-        return LatLon(lat, lon)
-    }
+private fun parseParams(query: String): Map<String, String> =
+    query.split('&').mapNotNull { part ->
+        val key = part.substringBefore("=", "")
+        if (key.isEmpty()) null else key to decode(part.substringAfter("=", ""))
+    }.toMap()
 
-    private fun parseParams(query: String): Map<String, String> =
-        query.split('&').mapNotNull { part ->
-            val key = part.substringBefore("=", "")
-            if (key.isEmpty()) null else key to decode(part.substringAfter("=", ""))
-        }.toMap()
+private fun decode(value: String): String =
+    runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
 
-    private fun decode(value: String): String =
-        runCatching { URLDecoder.decode(value.replace('+', ' '), "UTF-8") }.getOrDefault(value)
+private fun cleanLabel(text: String): String =
+    text.trim().replace(Regex("\\s+"), " ").take(MAX_LABEL_CHARS).ifBlank { PIN_LABEL }
 
-    private fun cleanLabel(text: String): String =
-        text.trim().replace(Regex("\\s+"), " ").take(MAX_LABEL_CHARS).ifBlank { "Map pin" }
-
-    private fun searchOrNull(text: String): ExternalDestination.Search? {
-        val cleaned = text.trim().replace(Regex("\\s+"), " ").take(MAX_LABEL_CHARS)
-        return if (cleaned.length >= MIN_SEARCH_CHARS) ExternalDestination.Search(cleaned) else null
-    }
+private fun searchOrNull(text: String): ExternalDestination.Search? {
+    val cleaned = text.trim().replace(Regex("\\s+"), " ").take(MAX_LABEL_CHARS)
+    return if (cleaned.length >= MIN_SEARCH_CHARS) ExternalDestination.Search(cleaned) else null
 }

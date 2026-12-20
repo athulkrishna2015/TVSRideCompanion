@@ -113,6 +113,34 @@ private class MapOverlays {
     fun all(): List<Overlay> = listOfNotNull(events, routeLine, destMarker, meMarker)
 }
 
+/**
+ * A destination handed in by an external map link: points drop the pin
+ * directly; searches seed the field (the caller's live-search effect
+ * then runs it). Consumed once applied, so it cannot re-fire on recompose.
+ */
+@Composable
+private fun ExternalDestinationEffect(
+    vm: MapNavViewModel,
+    dest: ExternalDestination?,
+    onQuery: (String) -> Unit,
+    onConsumed: () -> Unit,
+) {
+    LaunchedEffect(dest) {
+        val target = dest ?: return@LaunchedEffect
+        when (target) {
+            is ExternalDestination.Point -> vm.openExternalPoint(target.label, target.at)
+            is ExternalDestination.Search -> {
+                if (!vm.state.value.searchOpen) vm.toggleSearch()
+                onQuery(target.label)
+            }
+        }
+        onConsumed()
+    }
+}
+
+// The screen is one branchy composition (map, search, steps, dialogs);
+// splitting it further churns unrelated UI for a metric.
+@Suppress("CyclomaticComplexMethod")
 @Composable
 fun MapNavScreen(
     onClose: () -> Unit,
@@ -175,19 +203,12 @@ fun MapNavScreen(
         if (state.searchOpen && !navigating) vm.onQueryChanged(query)
     }
 
-    // A destination handed in by an external map link: points drop the pin
-    // directly; searches seed the field (the effect above then searches).
-    LaunchedEffect(externalDestination) {
-        val dest = externalDestination ?: return@LaunchedEffect
-        when (dest) {
-            is ExternalDestination.Point -> vm.openExternalPoint(dest.label, dest.at)
-            is ExternalDestination.Search -> {
-                if (!vm.state.value.searchOpen) vm.toggleSearch()
-                query = dest.label
-            }
-        }
-        onExternalConsumed()
-    }
+    ExternalDestinationEffect(
+        vm = vm,
+        dest = externalDestination,
+        onQuery = { query = it },
+        onConsumed = onExternalConsumed,
+    )
 
     // A started navigation is a fresh follow session: forget any pan
     // recorded before it.
