@@ -162,7 +162,10 @@ class ExternalMapLinkTest {
     fun `legacy dir path destination and daddr param parse`() {
         assertEquals(
             ExternalDestination.Search("Exampletown"),
-            ExternalMapLink.fromViewData("https://www.google.com/maps/dir/Springfield/Exampletown/@51.5074,-0.1278,12z"),
+            ExternalMapLink.fromViewData(
+                "https://www.google.com/maps/dir/Springfield/Exampletown/" +
+                    "@51.5074,-0.1278,12z",
+            ),
         )
         assertEquals(
             ExternalDestination.Point("Destination", LatLon(48.8566, 2.3522)),
