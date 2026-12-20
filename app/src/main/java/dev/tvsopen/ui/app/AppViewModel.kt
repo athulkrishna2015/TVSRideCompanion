@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.ConnectionSnapshot
@@ -42,6 +43,23 @@ internal class AppViewModel(
     val keepScreenOn: StateFlow<Boolean> = prefs.keepScreenOnFlow
     val riderName: StateFlow<String?> = prefs.riderNameFlow
     val autoConnect: StateFlow<Boolean> = prefs.autoConnectFlow
+
+    private val _externalDest = MutableStateFlow<ExternalDestination?>(null)
+
+    /**
+     * Destination handed in by an external map link (VIEW geo:/maps URL or
+     * a shared text). Held here, not in saved state: the shell opens the
+     * in-app map, the map screen applies it, then it is consumed.
+     */
+    val externalDest: StateFlow<ExternalDestination?> = _externalDest.asStateFlow()
+
+    fun onExternalDestination(dest: ExternalDestination) {
+        _externalDest.value = dest
+    }
+
+    fun consumeExternalDestination() {
+        _externalDest.value = null
+    }
 
     private val _notificationAccess = MutableStateFlow(false)
 

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.ConnectionSnapshot
 import dev.tvsopen.session.ParkedInfo
@@ -76,6 +77,7 @@ internal data class AppState(
     val bleSettingsNeeded: Boolean,
     val activeModel: VehicleModel,
     val lastModelId: String?,
+    val externalDestination: ExternalDestination?,
 )
 
 /** What the app shell can ask for. */
@@ -97,6 +99,7 @@ internal class AppActions(
     val onOpenNotificationAccess: () -> Unit,
     val onRequestCallerIdPermissions: () -> Unit,
     val onDismissBleSettings: () -> Unit,
+    val onExternalConsumed: () -> Unit,
 )
 
 /**
@@ -145,6 +148,12 @@ internal fun AppRoot(
         actions.onConnectionState(connection.state)
     }
 
+    // An external map link opens the in-app map; the map screen applies
+    // the destination and consumes it (see MapNavScreen).
+    LaunchedEffect(state.externalDestination) {
+        if (state.externalDestination != null) showInAppNav = true
+    }
+
     TVSRideTheme(mode = ThemePrefs.mode, darkTheme = isSystemInDarkTheme()) {
         Scaffold(
             bottomBar = {
@@ -166,7 +175,11 @@ internal fun AppRoot(
         ) { padding ->
             Box(Modifier.padding(padding)) {
                 if (showInAppNav) {
-                    MapNavScreen(onClose = { showInAppNav = false })
+                    MapNavScreen(
+                        onClose = { showInAppNav = false },
+                        externalDestination = state.externalDestination,
+                        onExternalConsumed = actions.onExternalConsumed,
+                    )
                 } else if (state.scanning) {
                     // Full-screen takeover rather than a dialog: the scan has
                     // a filter switch, a list and a model picker, and a

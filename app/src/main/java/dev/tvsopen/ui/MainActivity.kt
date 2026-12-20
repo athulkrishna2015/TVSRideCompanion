@@ -1,5 +1,6 @@
 package dev.tvsopen.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.log.Log
+import dev.tvsopen.nav.maps.ExternalMapLink
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.transport.RideService
@@ -88,6 +90,30 @@ class MainActivity : AppCompatActivity() {
 
         val actions = buildActions()
         setContent { Content(actions) }
+        handleExternalIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // singleTop: a link tapped while the app is already up arrives
+        // here, not in onCreate — same validated handling either way.
+        setIntent(intent)
+        handleExternalIntent(intent)
+    }
+
+    /**
+     * External map links (VIEW geo:/maps URLs, shared text). Only the
+     * allowlisted actions are read; the parser re-validates scheme/host
+     * and bounds, and the destination text itself is never logged.
+     */
+    private fun handleExternalIntent(source: Intent?) {
+        val dest = when (source?.action) {
+            Intent.ACTION_VIEW -> ExternalMapLink.fromViewData(source.dataString)
+            Intent.ACTION_SEND -> ExternalMapLink.fromSharedText(source.getStringExtra(Intent.EXTRA_TEXT))
+            else -> null
+        } ?: return
+        viewModel.onExternalDestination(dest)
+        Log.i("App", "external map link opened")
     }
 
     /** What the screens can ask the activity to do. */
@@ -120,6 +146,7 @@ class MainActivity : AppCompatActivity() {
         onOpenNotificationAccess = { NotificationAccess.openSettings(this) },
         onRequestCallerIdPermissions = { permissions.requestCallerId() },
         onDismissBleSettings = viewModel::dismissBleSettingsNeeded,
+        onExternalConsumed = viewModel::consumeExternalDestination,
     )
 
     @Composable
@@ -134,6 +161,7 @@ class MainActivity : AppCompatActivity() {
         val autoConnect by viewModel.autoConnect.collectAsStateWithLifecycle()
         val notificationAccess by viewModel.notificationAccess.collectAsStateWithLifecycle()
         val bleSettingsNeeded by viewModel.bleSettingsNeeded.collectAsStateWithLifecycle()
+        val externalDestination by viewModel.externalDest.collectAsStateWithLifecycle()
 
         // Scoped to the resumed lifecycle, so leaving the app clears the
         // flag at once — the toggle must never keep the screen awake from
@@ -160,6 +188,7 @@ class MainActivity : AppCompatActivity() {
                 bleSettingsNeeded = bleSettingsNeeded,
                 activeModel = viewModel.activeModel(connection),
                 lastModelId = viewModel.lastModelId,
+                externalDestination = externalDestination,
             ),
             actions = actions,
             scanner = scanner,

@@ -589,7 +589,9 @@ internal class MapNavViewModel(
         searchJob?.cancel()
         searchJob = scope.launch {
             try {
-                val hits = repo.searchPlaces(query)
+                // Fuzzy: near the rider when known, with loosened retries
+                // only if the exact query finds nothing.
+                val hits = repo.searchPlacesFuzzy(query, near = _state.value.myLoc)
                 if (!searchGuard.accepts(query)) return@launch
                 _state.update {
                     if (hits.isEmpty()) {
@@ -607,6 +609,9 @@ internal class MapNavViewModel(
     }
 
     fun pickResult(hit: PlaceResult) = setDestination(hit.label, hit.at)
+
+    /** A place handed in by an external map link (exact coordinates). */
+    fun openExternalPoint(label: String, at: LatLon) = setDestination(label, at)
 
     fun pickRecent(entry: String) {
         val (label, at) = parseRecent(entry) ?: return

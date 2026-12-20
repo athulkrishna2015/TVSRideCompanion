@@ -69,7 +69,7 @@ class NavRepositoryTest {
         val http = FakeHttp { "[]" }
         repo(http).searchPlaces("  Café & Bar  ")
         assertEquals(
-            listOf("https://nominatim.openstreetmap.org/search?format=json&limit=5&q=Caf%C3%A9+%26+Bar"),
+            listOf("https://nominatim.openstreetmap.org/search?format=json&limit=8&dedupe=1&q=Caf%C3%A9+%26+Bar"),
             http.urls,
         )
     }
@@ -79,9 +79,63 @@ class NavRepositoryTest {
         val http = FakeHttp { "[]" }
         repo(http).searchPlaces("x", limit = 1)
         assertEquals(
-            listOf("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=x"),
+            listOf("https://nominatim.openstreetmap.org/search?format=json&limit=1&dedupe=1&q=x"),
             http.urls,
         )
+    }
+
+    @Test
+    fun `search url adds a soft viewbox bias around the rider`() = runBlocking {
+        val http = FakeHttp { "[]" }
+        repo(http).searchPlaces("beach", near = LatLon(11.0, 75.0))
+        assertEquals(
+            listOf(
+                "https://nominatim.openstreetmap.org/search?format=json&limit=8&dedupe=1" +
+                    "&viewbox=74.5,11.5,75.5,10.5&bounded=0&q=beach",
+            ),
+            http.urls,
+        )
+    }
+
+    @Test
+    fun `fuzzy search retries loosened queries only after an empty answer`() = runBlocking {
+        var calls = 0
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode Beach, Kerala, India"}]"""
+        val http = FakeHttp { if (++calls == 1) "[]" else hit }
+        val hits = repo(http).searchPlacesFuzzy("Kozhikode Beech!!")
+        assertEquals(listOf(PlaceResult("Kozhikode Beach", LatLon(11.2588, 75.7804))), hits)
+        assertEquals(2, http.urls.size)
+        assertTrue(http.urls[1].contains("q=Kozhikode+Beech"))
+    }
+
+    @Test
+    fun `fuzzy search drops a trailing partial word as the retry`() = runBlocking {
+        var calls = 0
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
+        val http = FakeHttp { if (++calls == 1) "[]" else hit }
+        val hits = repo(http).searchPlacesFuzzy("Kozhikode Bea")
+        assertEquals(listOf(PlaceResult("Kozhikode", LatLon(11.2588, 75.7804))), hits)
+        assertEquals(2, http.urls.size)
+        assertTrue(http.urls[1].contains("q=Kozhikode"))
+    }
+
+    @Test
+    fun `fuzzy search does not retry after a hit`() = runBlocking {
+        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Kozhikode, Kerala, India"}]"""
+        val http = FakeHttp { hit }
+        repo(http).searchPlacesFuzzy("Kozhikode")
+        assertEquals(1, http.urls.size)
+    }
+
+    @Test
+    fun `loosen variants strip punctuation then drop the last word`() {
+        assertEquals(
+            listOf("Kozhikode Beech", "Kozhikode"),
+            loosenQueryVariants("Kozhikode Beech!!"),
+        )
+        assertEquals(listOf("Kozhikode"), loosenQueryVariants("Kozhikode!"))
+        assertEquals(emptyList<String>(), loosenQueryVariants("Kozhikode"))
+        assertEquals(emptyList<String>(), loosenQueryVariants("!!!"))
     }
 
     @Test

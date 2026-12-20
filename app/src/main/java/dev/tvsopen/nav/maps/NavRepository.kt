@@ -51,11 +51,35 @@ class NavRepository(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    /** Search OpenStreetMap Nominatim for [query]; up to [limit] hits, possibly none. */
-    suspend fun searchPlaces(query: String, limit: Int = 5): List<PlaceResult> {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val url = "https://nominatim.openstreetmap.org/search?format=json&limit=$limit&q=$q"
+    /**
+     * Search OpenStreetMap Nominatim for [query]; up to [limit] hits, possibly none.
+     *
+     * [near] adds a soft viewbox bias around the rider (bounded=0: nearby
+     * fuzzy matches rank first, nothing is excluded), which is what makes
+     * a misspelled or partial place name find the intended spot instead
+     * of a same-named place across the state.
+     */
+    suspend fun searchPlaces(query: String, limit: Int = 8, near: LatLon? = null): List<PlaceResult> {
+        val url = searchUrl(query, limit, near)
         return call(url) { body -> parsePlacesJson(body, query) }
+    }
+
+    /**
+     * [searchPlaces] with loosened retries: only when a query finds
+     * nothing do we spend extra requests, first on the punctuation-free
+     * form (live typing leaves trailing partial words Nominatim tokenises
+     * poorly), then on all but the last word. At most three requests per
+     * search, and only on the empty path — Nominatim's courtesy limit is
+     * still respected because typing is debounced upstream.
+     */
+    suspend fun searchPlacesFuzzy(query: String, limit: Int = 8, near: LatLon? = null): List<PlaceResult> {
+        val first = searchPlaces(query, limit, near)
+        if (first.isNotEmpty()) return first
+        for (variant in loosenQueryVariants(query)) {
+            val hits = searchPlaces(variant, limit, near)
+            if (hits.isNotEmpty()) return hits
+        }
+        return emptyList()
     }
 
     /**
@@ -115,6 +139,45 @@ class NavRepository(
         currentCoroutineContext().ensureActive()
         throw e
     }
+}
+
+/** One Nominatim search URL; pinned byte-for-byte by NavRepositoryTest. */
+internal fun searchUrl(query: String, limit: Int, near: LatLon?): String {
+    val q = URLEncoder.encode(query.trim(), "UTF-8")
+    val url = StringBuilder("https://nominatim.openstreetmap.org/search?format=json&limit=$limit&dedupe=1")
+    if (near != null) {
+        // Soft bias box (~±0.5 degrees, roughly 50 km): left,top,right,bottom.
+        val left = near.lon - VIEWBOX_HALF_DEGREES
+        val right = near.lon + VIEWBOX_HALF_DEGREES
+        val top = near.lat + VIEWBOX_HALF_DEGREES
+        val bottom = near.lat - VIEWBOX_HALF_DEGREES
+        url.append("&viewbox=$left,$top,$right,$bottom&bounded=0")
+    }
+    return url.append("&q=$q").toString()
+}
+
+private const val VIEWBOX_HALF_DEGREES = 0.5
+
+/**
+ * Loosened forms of [query] to retry after an empty search, in order:
+ * punctuation stripped with whitespace collapsed, then that form without
+ * its last word (a half-typed final word). Duplicates and the original
+ * query are excluded; empty results are never returned.
+ */
+internal fun loosenQueryVariants(query: String): List<String> {
+    val stripped = query.replace(Regex("[^\\p{L}\\p{N} ]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    val variants = mutableListOf<String>()
+    if (stripped.isNotEmpty() && stripped != query.trim()) variants += stripped
+    val words = stripped.split(" ").filter { it.isNotEmpty() }
+    if (words.size > 1) {
+        val dropped = words.dropLast(1).joinToString(" ")
+        if (dropped.isNotEmpty() && dropped !in variants && dropped != query.trim()) {
+            variants += dropped
+        }
+    }
+    return variants
 }
 
 /** Nominatim search body → hits. Entries without numeric lat/lon are skipped. */

@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.tvsopen.nav.NavShortCodes
+import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.nav.maps.LatLon
 import dev.tvsopen.nav.maps.RouteData
 import org.osmdroid.config.Configuration
@@ -113,7 +114,11 @@ private class MapOverlays {
 }
 
 @Composable
-fun MapNavScreen(onClose: () -> Unit) {
+fun MapNavScreen(
+    onClose: () -> Unit,
+    externalDestination: ExternalDestination? = null,
+    onExternalConsumed: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val vm: MapNavViewModel = viewModel(
         factory = remember { MapNavViewModel.factory(ctx.applicationContext as Application) },
@@ -168,6 +173,20 @@ fun MapNavScreen(onClose: () -> Unit) {
     // debounced search; the stale-result guard drops out-of-order hits.
     LaunchedEffect(query) {
         if (state.searchOpen && !navigating) vm.onQueryChanged(query)
+    }
+
+    // A destination handed in by an external map link: points drop the pin
+    // directly; searches seed the field (the effect above then searches).
+    LaunchedEffect(externalDestination) {
+        val dest = externalDestination ?: return@LaunchedEffect
+        when (dest) {
+            is ExternalDestination.Point -> vm.openExternalPoint(dest.label, dest.at)
+            is ExternalDestination.Search -> {
+                if (!vm.state.value.searchOpen) vm.toggleSearch()
+                query = dest.label
+            }
+        }
+        onExternalConsumed()
     }
 
     // A started navigation is a fresh follow session: forget any pan

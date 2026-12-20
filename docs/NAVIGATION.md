@@ -428,6 +428,25 @@ one in the official stream; ours sends the real frame directly.
   reader not bound” means the Settings toggle is on but Android has not bound
   the service. If the listener is killed, the app requests a rebind.
 
+## External map links and fuzzy search (2026-12-19)
+
+Map links from other apps open in in-app navigation: `geo:` URIs and
+Google Maps https URLs arrive as VIEW intents on MainActivity, shared
+text (place name + link) as SEND. `ExternalMapLink` (pure, unit-tested)
+extracts exact coordinates where the link carries them — `geo:lat,lon`,
+`/maps/place/<name>/@lat,lon`, `destination=`/`q=` coordinates — and
+falls back to a place search otherwise. Short `goo.gl` links carry
+neither and resolving them would mean fetching google.com, outside the
+fixed OSM/OSRM/Nominatim host rule, so shared short links search the
+accompanying text instead. The parser allowlists schemes/hosts and
+range-checks coordinates; the destination text is never logged.
+
+In-app search is fuzzy-tolerant: Nominatim gets a soft viewbox bias
+around the rider's location (`bounded=0`, nothing excluded) plus
+`dedupe=1`, and an empty answer retries once with the punctuation-free
+query and once without the trailing (half-typed) word
+(`searchPlacesFuzzy`). At most three requests, only on the empty path.
+
 ## What still needs the Ntorq
 
 The frame layouts are proven on the Jupiter and the control/text frames were
