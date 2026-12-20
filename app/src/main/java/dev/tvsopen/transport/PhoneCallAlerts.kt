@@ -44,6 +44,28 @@ internal object PhoneCallAlerts {
      * @param current the alert the cluster is showing now.
      * @param contactName the contact name for [number], when one is known.
      */
+    /**
+     * True only when a ringing broadcast will actually use a contact lookup:
+     * mirroring on, ringing, not superseded by a notification alert, a
+     * number present, and not a duplicate of the alert already posted.
+     * Lets the receiver skip the (binder-thread) contacts query entirely
+     * for IDLE/OFFHOOK/duplicates instead of paying it on every broadcast.
+     */
+    fun needsContactLookup(
+        state: String?,
+        number: String?,
+        mirrorPhoneCalls: Boolean,
+        current: ClusterAlert?,
+    ): Boolean {
+        val fromNotification = current?.kind == ClusterAlert.Kind.CALL && current.key != KEY
+        val num = number?.trim().orEmpty()
+        return state == STATE_RINGING &&
+            mirrorPhoneCalls &&
+            !fromNotification &&
+            num.isNotEmpty() &&
+            !(current?.key == KEY && current.subtitle == num)
+    }
+
     @Suppress("LongParameterList") // every input of the decision, so the test states it all
     fun decide(
         state: String?,

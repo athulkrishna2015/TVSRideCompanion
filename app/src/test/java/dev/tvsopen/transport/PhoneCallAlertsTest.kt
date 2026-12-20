@@ -6,6 +6,8 @@ import dev.tvsopen.transport.PhoneCallAlerts.STATE_IDLE
 import dev.tvsopen.transport.PhoneCallAlerts.STATE_OFFHOOK
 import dev.tvsopen.transport.PhoneCallAlerts.STATE_RINGING
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhoneCallAlertsTest {
@@ -80,5 +82,18 @@ class PhoneCallAlertsTest {
     fun `an unknown state does nothing`() {
         assertEquals(Action.None, decide(state = null))
         assertEquals(Action.None, decide(state = "SOMETHING"))
+    }
+
+    @Test
+    fun `contact lookup only runs for a new ringing call with mirroring enabled`() {
+        assertTrue(PhoneCallAlerts.needsContactLookup(STATE_RINGING, number, true, null))
+        assertFalse(PhoneCallAlerts.needsContactLookup(STATE_RINGING, number, false, null))
+        assertFalse(PhoneCallAlerts.needsContactLookup(STATE_IDLE, number, true, null))
+        assertFalse(PhoneCallAlerts.needsContactLookup(STATE_OFFHOOK, number, true, null))
+        assertFalse(PhoneCallAlerts.needsContactLookup(STATE_RINGING, " ", true, null))
+        val fromNotification = ClusterAlert(ClusterAlert.Kind.CALL, "Test", number, key = "0|dialer|1")
+        assertFalse(PhoneCallAlerts.needsContactLookup(STATE_RINGING, number, true, fromNotification))
+        val duplicate = ClusterAlert(ClusterAlert.Kind.CALL, number, number, key = PhoneCallAlerts.KEY)
+        assertFalse(PhoneCallAlerts.needsContactLookup(STATE_RINGING, number, true, duplicate))
     }
 }

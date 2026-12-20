@@ -293,7 +293,7 @@ class RideService : android.app.Service() {
             ACTION_FIND_MY -> bridge?.setFindMyScooter(true)
             ACTION_STOP_FIND_MY -> bridge?.setFindMyScooter(false)
             ACTION_START_NAV -> bridge?.startNavigation()
-            ACTION_STOP_NAV -> bridge?.stopNavigation()
+            ACTION_STOP_NAV -> bridge?.stopNavigation(sendEndFrames = true)
             ACTION_UPDATE_RIDER_NAME -> sendRiderNameIfConnected()
             ACTION_DISCONNECT -> {
                 link.teardown()
@@ -383,6 +383,9 @@ class RideService : android.app.Service() {
         private val b: NavigationBridge,
     ) : LinkSession {
         private val drv = driver
+
+        /** Greeting → alert replay → keepalive for this connect; cancelled on disconnect. */
+        private var connectedJob: Job? = null
 
         override fun start(onState: suspend (ConnectionState) -> Unit): LinkTask = JobTask(
             scope.launch {
@@ -536,33 +539,42 @@ class RideService : android.app.Service() {
                 // if the maps app stays quiet afterwards.
                 MapsNotificationListener.replayActiveOnConnect()
             }
-            // Greeting first, like the official sendInitialData:
-            // the cluster shows it on ignition, and a name saved
-            // while disconnected goes out on the next connect. Awaited
-            // (not launched) so the alert replay below cannot overtake it.
-            sendRiderNameNow()
-            // An alert that arrived while disconnected was
-            // recorded by the alert collector but never sent:
-            // StateFlow will not re-fire for the same value
-            // on reconnect, so replay the current one here.
-            link.transport?.let { t ->
-                Session.alert.value?.let { alert ->
-                    sendAlert(drv, t, alert)
+            // Greeting → alert replay → keepalive run on a child job: this
+            // collector must stay responsive to a rapid DISCONNECTED while
+            // sendRiderNameNow is still retrying its writes, and onDisconnected
+            // cancels the child so a dead link cannot start a keepalive.
+            connectedJob?.cancel()
+            connectedJob = scope.launch {
+                // Greeting first, like the official sendInitialData:
+                // the cluster shows it on ignition, and a name saved
+                // while disconnected goes out on the next connect. Awaited
+                // here so the alert replay below cannot overtake it.
+                sendRiderNameNow()
+                // An alert that arrived while disconnected was
+                // recorded by the alert collector but never sent:
+                // StateFlow will not re-fire for the same value
+                // on reconnect, so replay the current one here.
+                link.transport?.let { t ->
+                    Session.alert.value?.let { alert ->
+                        sendAlert(drv, t, alert)
+                    }
                 }
-            }
-            if (driver.capabilities.keepalive) {
-                b.startKeepalive {
-                    DashState(
-                        timeMillis = System.currentTimeMillis(),
-                        batteryBars = batteryBars(),
-                        signalBars = PhoneStatus.SIGNAL_BARS,
-                        missedCalls = Session.missedCallCount.value,
-                    )
+                if (driver.capabilities.keepalive) {
+                    b.startKeepalive {
+                        DashState(
+                            timeMillis = System.currentTimeMillis(),
+                            batteryBars = batteryBars(),
+                            signalBars = PhoneStatus.SIGNAL_BARS,
+                            missedCalls = Session.missedCallCount.value,
+                        )
+                    }
                 }
             }
         }
 
         override fun onDisconnected() {
+            connectedJob?.cancel()
+            connectedJob = null
             // Trip end: the missed-call count the cluster displays resets
             // once a trip completes (manual p.40).
             Session.resetMissedCalls()

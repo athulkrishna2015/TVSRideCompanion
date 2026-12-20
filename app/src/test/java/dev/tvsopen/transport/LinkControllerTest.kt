@@ -563,6 +563,18 @@ class LinkControllerTest {
     }
 
     @Test
+    fun `a retry that reaches CONNECTED immediately does not overwrite the reset counter`() {
+        droppedLink()
+        sched.advanceTo(5_000) // retry 1 fires; counter is 1
+        transport.gattConnected()
+        sched.runCurrent() // resets counter to 0
+        host.clear()
+        transport.drop()
+        sched.runCurrent()
+        assertEquals("I: unexpected drop; reconnect 1/10 in 5000ms", host.events.last())
+    }
+
+    @Test
     fun `CoroutineLinkScheduler non-cancellable work runs on a cancelled scope, plain work does not`() {
         val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
         scope.cancel()

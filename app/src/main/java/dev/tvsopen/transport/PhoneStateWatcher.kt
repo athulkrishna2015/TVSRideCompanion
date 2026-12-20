@@ -13,6 +13,11 @@ import androidx.core.content.ContextCompat
 import dev.tvsopen.log.Log
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.session.Session
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Feeds `PHONE_STATE` broadcasts to [PhoneCallAlerts] while the ride service
@@ -22,6 +27,7 @@ import dev.tvsopen.session.Session
  */
 internal class PhoneStateWatcher(private val context: Context) {
 
+    private var scope: CoroutineScope? = null
     private var registered: BroadcastReceiver? = null
 
     private val receiver = object : BroadcastReceiver() {
@@ -32,13 +38,40 @@ internal class PhoneStateWatcher(private val context: Context) {
             // caller-ID permission this app asks for.
             @Suppress("DEPRECATION")
             val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
-            onPhoneState(state = intent.getStringExtra(TelephonyManager.EXTRA_STATE), number = number)
+            val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
+            val mirrorCalls = RidePrefs.load(context).mirrorPhoneCalls
+            val current = Session.alert.value
+            // The contacts query blocks on a binder call: never run it on
+            // the broadcast thread. goAsync() keeps the process alive for
+            // the lookup; needsContactLookup skips it entirely when the
+            // broadcast cannot post anyway.
+            if (PhoneCallAlerts.needsContactLookup(state, number, mirrorCalls, current) &&
+                granted(Manifest.permission.READ_CONTACTS)
+            ) {
+                val pending = goAsync()
+                val jobScope = scope
+                if (jobScope == null) {
+                    pending.finish()
+                    return
+                }
+                jobScope.launch {
+                    try {
+                        val resolved = number?.let(::contactName)
+                        onPhoneState(state = state, number = number, contactName = resolved)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            } else {
+                onPhoneState(state = state, number = number, contactName = null)
+            }
         }
     }
 
     /** Start listening; a no-op without READ_PHONE_STATE, which the broadcast needs. */
     fun start() {
         if (registered != null || !granted(Manifest.permission.READ_PHONE_STATE)) return
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         // System broadcasts reach a not-exported receiver.
         ContextCompat.registerReceiver(
             context,
@@ -52,9 +85,11 @@ internal class PhoneStateWatcher(private val context: Context) {
     fun stop() {
         registered?.let { runCatching { context.unregisterReceiver(it) } }
         registered = null
+        scope?.cancel()
+        scope = null
     }
 
-    private fun onPhoneState(state: String?, number: String?) {
+    private fun onPhoneState(state: String?, number: String?, contactName: String?) {
         val canReadNumber = granted(Manifest.permission.READ_CALL_LOG)
         val action = PhoneCallAlerts.decide(
             state = state,
@@ -62,7 +97,7 @@ internal class PhoneStateWatcher(private val context: Context) {
             canReadNumber = canReadNumber,
             mirrorPhoneCalls = RidePrefs.load(context).mirrorPhoneCalls,
             current = Session.alert.value,
-            contactName = number?.takeIf { it.isNotBlank() }?.let(::contactName),
+            contactName = contactName,
         )
         when (action) {
             is PhoneCallAlerts.Action.Post -> {

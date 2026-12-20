@@ -36,8 +36,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CompletableDeferred
 import java.util.UUID
+import java.util.concurrent.Executors
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED }
 
@@ -93,6 +94,17 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
     override var codec: FrameCodec = FrameCodec.Plain
 
     private val writeLock = Mutex()
+
+    // Binder calls run here, not on the caller coroutine: a hung
+    // writeCharacteristic must be time-out-able by write()'s
+    // withTimeoutOrNull, which cannot fire while the only thread that
+    // can answer is blocked inside the call. Cached daemon pool, not
+    // single-thread: one permanently stuck thread must not wedge every
+    // later write after the link has been failed and reconnected (the
+    // writeLock still serialises all non-abandoned attempts).
+    private val writeExecutor = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "ScooterBleWrite").apply { isDaemon = true }
+    }
     // Written on the binder thread by the GATT callback and read on a coroutine
     // by connect/write, so the visibility guarantee is not optional: without it
     // a reconnect can read a stale non-null and refuse, which is exactly the
@@ -368,50 +380,51 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
 
     private enum class WriteOutcome { SENT, BUSY, FAILED }
 
-    /** One `writeCharacteristic` call. */
+    /** One `writeCharacteristic` call, on a daemon thread (see [writeExecutor]). */
     // Broad catch is deliberate: `write` must never throw into its callers.
     @Suppress("TooGenericExceptionCaught")
     private suspend fun attemptWrite(
         g: BluetoothGatt,
         ch: BluetoothGattCharacteristic,
         wire: ByteArray,
-    ): WriteOutcome = suspendCancellableCoroutine<WriteOutcome> { cont ->
-        val result = try {
-            // The 3-argument overload exists only on API 33+. Calling it on
-            // an older phone throws NoSuchMethodError and takes the writer
-            // down, so the legacy path sets the value and type on the
-            // characteristic first — that is the only form API 26-32 has.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                when (g.writeCharacteristic(ch, wire, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)) {
-                    BluetoothGatt.GATT_SUCCESS -> WriteOutcome.SENT
-                    BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY -> WriteOutcome.BUSY
-                    else -> WriteOutcome.FAILED
+    ): WriteOutcome {
+        val result = CompletableDeferred<WriteOutcome>()
+        writeExecutor.execute {
+            val outcome = try {
+                // The 3-argument overload exists only on API 33+. Calling it on
+                // an older phone throws NoSuchMethodError and takes the writer
+                // down, so the legacy path sets the value and type on the
+                // characteristic first — that is the only form API 26-32 has.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    when (g.writeCharacteristic(ch, wire, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)) {
+                        BluetoothGatt.GATT_SUCCESS -> WriteOutcome.SENT
+                        BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY -> WriteOutcome.BUSY
+                        else -> WriteOutcome.FAILED
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    ch.value = wire
+                    @Suppress("DEPRECATION")
+                    ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    // Before API 33 false is all there is, and busy is its usual
+                    // cause; a genuine failure just costs the bounded retries.
+                    @Suppress("DEPRECATION")
+                    if (g.writeCharacteristic(ch)) WriteOutcome.SENT else WriteOutcome.BUSY
                 }
-            } else {
-                @Suppress("DEPRECATION")
-                ch.value = wire
-                @Suppress("DEPRECATION")
-                ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                // Before API 33 false is all there is, and busy is its usual
-                // cause; a genuine failure just costs the bounded retries.
-                @Suppress("DEPRECATION")
-                if (g.writeCharacteristic(ch)) WriteOutcome.SENT else WriteOutcome.BUSY
+            } catch (e: SecurityException) {
+                Log.e(TAG, "write refused: ${e.message}")
+                WriteOutcome.FAILED
+            } catch (e: RuntimeException) {
+                // `write` promises never to throw: callers include loops (the
+                // 2 s keepalive) whose silent death freezes the cluster clock
+                // for the rest of a ride. A stack refusal on a closing GATT
+                // client is a failed write, not a caller-killing exception.
+                Log.e(TAG, "writeCharacteristic threw ${e.javaClass.simpleName}: ${e.message}")
+                WriteOutcome.FAILED
             }
-        } catch (e: SecurityException) {
-            Log.e(TAG, "write refused: ${e.message}")
-            WriteOutcome.FAILED
-        } catch (e: RuntimeException) {
-            // `write` promises never to throw: callers include loops (the
-            // 2 s keepalive) whose silent death freezes the cluster clock
-            // for the rest of a ride. A stack refusal on a closing GATT
-            // client is a failed write, not a caller-killing exception.
-            Log.e(TAG, "writeCharacteristic threw ${e.javaClass.simpleName}: ${e.message}")
-            WriteOutcome.FAILED
+            result.complete(outcome)
         }
-        // resumeWith, not resume: the `resume` extension on Continuation is
-        // ambiguous against CancellableContinuation's member here, and the
-        // inferred type leaks into `ok`.
-        cont.resumeWith(Result.success(result))
+        return result.await()
     }
 
     private fun emit(frame: BleFrame) {

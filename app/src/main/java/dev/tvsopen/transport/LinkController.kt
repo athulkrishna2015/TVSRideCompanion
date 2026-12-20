@@ -158,17 +158,18 @@ internal class LinkController(
     private val log: LinkLog = RideServiceLog,
 ) {
     /** The one transport, created by the first [connect] and reused by every later one. */
+    @Volatile
     var transport: ClusterTransport? = null
         private set
 
-    private var lastModel: VehicleModel = VehicleModel.DEFAULT_MODEL
-    private var lastAddress: String? = null
+    @Volatile private var lastModel: VehicleModel = VehicleModel.DEFAULT_MODEL
+    @Volatile private var lastAddress: String? = null
 
     /** Parents the per-connection collectors so a reconnect or disconnect
      * cancels them. Without this every connect() added three more collectors
      * on the same flows, and a stale one could restart the *old* bridge's
      * keepalive after it was stopped — duplicate pings. */
-    private var linkJob: LinkTask? = null
+    @Volatile private var linkJob: LinkTask? = null
 
     /**
      * Unexpected-drop recovery.
@@ -178,8 +179,11 @@ internal class LinkController(
      * 5/10/20/40/60-second backoff, capped at ten attempts, and only then
      * gives up. Without it a ride that starts with one drop is over.
      */
-    private var reconnectJob: LinkTask? = null
+    @Volatile private var reconnectJob: LinkTask? = null
     @Volatile private var reconnectAttempt = 0
+
+    /** True while [scheduleReconnect] invokes [connect], so the counter survives reuse. */
+    @Volatile private var retryingReconnect = false
     /** Set by [teardown] so a deliberate disconnect does not trigger a retry. */
     @Volatile private var tearingDown = false
     /** Suppresses the old-link disconnect retry while a deliberate switch runs. */
@@ -246,7 +250,9 @@ internal class LinkController(
         linkJob = null
         reconnectJob?.cancel()
         reconnectJob = null
-        reconnectAttempt = 0
+        // A scheduled retry reuses connect(); only a deliberate link resets
+        // the backoff counter (a CONNECTED sighting resets it properly).
+        if (!retryingReconnect) reconnectAttempt = 0
         tearingDown = false
         host.stopBridgeLoops()
 
@@ -372,13 +378,12 @@ internal class LinkController(
             if (inFlight == ConnectionState.CONNECTED || inFlight == ConnectionState.CONNECTING) {
                 return@launchDelayed
             }
-            val attemptBefore = reconnectAttempt
-            connect(address, model)
-            // connect() clears the counter for a deliberate new link. This was
-            // a retry, so restore the escalated value in every outcome or
-            // every retry fires after 5 s and the give-up limit is never
-            // reached. (A CONNECTED collector sighting resets it properly.)
-            reconnectAttempt = attemptBefore
+            retryingReconnect = true
+            try {
+                connect(address, model)
+            } finally {
+                retryingReconnect = false
+            }
             // Re-arm only when the attempt could not even start (still
             // DISCONNECTED): CONNECTING/CONNECTED belong to the state
             // collector now — its DISCONNECTED transition re-arms.
