@@ -145,7 +145,7 @@ class InAppNavTest {
         val json = """
         {"code":"Ok","routes":[{
           "distance":2226.0,"duration":600.0,
-          "geometry":{"type":"LineString","coordinates":[[-0.12,51.5],[75.01,11.0],[-0.11,51.51]]},
+          "geometry":{"type":"LineString","coordinates":[[-0.12,11.0],[-0.11,11.0],[-0.11,11.01]]},
           "legs":[{"distance":2226.0,"duration":600.0,"steps":[
             {"distance":1113.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
             {"distance":1113.0,"name":"Second St","maneuver":{"type":"turn","modifier":"right"}},
@@ -155,7 +155,7 @@ class InAppNavTest {
         """.trimIndent()
         val route = parseRouteJson(json)
         assertEquals(3, route.points.size)
-        assertEquals(LatLon(11.0, 75.0), route.points.first())
+        assertEquals(LatLon(11.0, -0.12), route.points.first())
         assertEquals(2226.0, route.totalDistanceM, 1.0)
         assertEquals(3, route.steps.size)
         assertEquals(3, route.steps[1].pictogram)
@@ -170,7 +170,7 @@ class InAppNavTest {
         val json = """
         {"code":"Ok","routes":[{
           "distance":2226.0,"duration":600.0,
-          "geometry":{"type":"LineString","coordinates":[[-0.12,51.5],[75.01,11.0],[-0.11,51.51]]},
+          "geometry":{"type":"LineString","coordinates":[[-0.12,11.0],[-0.11,11.0],[-0.11,11.01]]},
           "legs":[{"distance":2226.0,"duration":600.0,"steps":[
             {"distance":1113.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
             {"distance":1113.0,"name":"NH 66","maneuver":{"type":"roundabout","modifier":"right","exit":2}},
@@ -187,7 +187,7 @@ class InAppNavTest {
     fun `osrm alternatives parse to multiple routes`() {
         val oneRoute = """
         {"distance":1000.0,"duration":300.0,
-         "geometry":{"type":"LineString","coordinates":[[-0.12,51.5],[75.01,11.0]]},
+         "geometry":{"type":"LineString","coordinates":[[-0.12,11.0],[-0.11,11.0]]},
          "legs":[{"distance":1000.0,"duration":300.0,"steps":[
            {"distance":1000.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
            {"distance":0.0,"name":"First St","maneuver":{"type":"arrive","modifier":""}}

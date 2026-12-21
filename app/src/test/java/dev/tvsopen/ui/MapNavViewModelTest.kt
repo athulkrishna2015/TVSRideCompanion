@@ -105,11 +105,11 @@ class MapNavViewModelTest {
             }
     }
 
-    // East ~1092 m along lat 51.5, then north ~1113 m: depart, turn right, arrive.
+    // East ~1092 m along lat 11.0, then north ~1113 m: depart, turn right, arrive.
     private val routeObject = """
         {
           "distance":2226.0,"duration":600.0,
-          "geometry":{"type":"LineString","coordinates":[[-0.12,51.5],[-0.11,51.5],[-0.11,51.51]]},
+          "geometry":{"type":"LineString","coordinates":[[-0.12,11.0],[-0.11,11.0],[-0.11,11.01]]},
           "legs":[{"distance":2226.0,"duration":600.0,"steps":[
             {"distance":1113.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
             {"distance":1113.0,"name":"Second St","maneuver":{"type":"turn","modifier":"right"}},
@@ -120,9 +120,9 @@ class MapNavViewModelTest {
     private val okRoute = """{"code":"Ok","routes":[$routeObject]}"""
     private val twoRoutes = """{"code":"Ok","routes":[$routeObject,$routeObject]}"""
 
-    private val start = LatLon(51.5, -0.12)
-    private val dest = PlaceResult("Dest", LatLon(51.51, -0.11))
-    private val farOff = LatLon(51.52, -0.12) // ~2 km north of the first leg
+    private val start = LatLon(11.0, -0.12)
+    private val dest = PlaceResult("Dest", LatLon(11.01, -0.11))
+    private val farOff = LatLon(11.02, -0.12) // ~2 km north of the first leg
 
     private val io = ManualDispatcher()
     private val location = FakeLocation()
@@ -222,7 +222,7 @@ class MapNavViewModelTest {
     fun `search results, not found and failure`() {
         vm.onScreenShown()
         http.searchAnswers.addLast {
-            """[{"lat":"51.51","lon":"-0.11","display_name":"Dest, Somewhere"}]"""
+            """[{"lat":"11.01","lon":"-0.11","display_name":"Dest, Somewhere"}]"""
         }
         vm.runSearch("dest")
         assertEquals("Searching…", state.status.text)
@@ -258,8 +258,8 @@ class MapNavViewModelTest {
         vm.pickResult(dest)
         assertEquals("Found: Dest", state.status.text)
         assertFalse(state.searchOpen)
-        assertEquals(listOf("Dest|51.51,-0.11"), state.recents)
-        assertEquals(listOf("Dest|51.51,-0.11"), recents.entries)
+        assertEquals(listOf("Dest|11.01,-0.11"), state.recents)
+        assertEquals(listOf("Dest|11.01,-0.11"), recents.entries)
     }
 
     @Test
@@ -300,7 +300,7 @@ class MapNavViewModelTest {
         assertEquals("Second St", hud.state.street)
         assertEquals(listOf(p), announcers.single().announced)
         assertEquals(
-            "https://router.project-osrm.org/route/v1/driving/-0.12,51.5;-0.11,51.51" +
+            "https://router.project-osrm.org/route/v1/driving/-0.12,11.0;-0.11,11.01" +
                 "?overview=full&geometries=geojson&steps=true&alternatives=true",
             http.routeUrls.single(),
         )
@@ -454,13 +454,13 @@ class MapNavViewModelTest {
     @Test
     fun `location updates advance through the steps`() {
         navigating()
-        location.emit(LatLon(51.5, -0.115))
+        location.emit(LatLon(11.0, -0.115))
         val mid = state.progress!!
         assertEquals("Turn right onto Second St", mid.instruction)
         assertTrue("distance shrinks: ${mid.distanceMeters}", mid.distanceMeters in 500..620)
 
-        location.emit(LatLon(51.5, -0.11))
-        location.emit(LatLon(51.505, -0.11))
+        location.emit(LatLon(11.0, -0.11))
+        location.emit(LatLon(11.005, -0.11))
         val last = state.progress!!
         assertEquals("Arrive at destination", last.instruction)
         assertEquals("Arrive at destination", hud.state.instructionTitle)
@@ -506,7 +506,7 @@ class MapNavViewModelTest {
         io.runAll()
         assertEquals(2, http.routeUrls.size)
         assertTrue(
-            http.routeUrls[1].startsWith("https://router.project-osrm.org/route/v1/driving/-0.12,51.52;-0.11,51.51"),
+            http.routeUrls[1].startsWith("https://router.project-osrm.org/route/v1/driving/-0.12,11.02;-0.11,11.01"),
         )
         assertEquals("Navigating to Dest", state.status.text)
         assertTrue(state.navigating)
