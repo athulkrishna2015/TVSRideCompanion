@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -94,6 +95,9 @@ internal fun DozeCard(prefs: RidePrefs, modifier: Modifier = Modifier) {
                             ctx.startActivity(
                                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                             )
+                        }.onFailure {
+                            Toast.makeText(ctx, "Couldn't open battery settings", Toast.LENGTH_SHORT)
+                                .show()
                         }
                     }
                     // Re-read after the settings round-trip.

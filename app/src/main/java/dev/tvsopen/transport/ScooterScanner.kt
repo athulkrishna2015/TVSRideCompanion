@@ -158,7 +158,7 @@ class ScooterScanner(private val context: Context) {
         }.getOrDefault(emptyList())
         val isSx = services.any { it.uuid?.toString()?.equals(Gatt.SERVICE, true) == true }
 
-        val name = result.scanRecord?.deviceName
+        val name = runCatching { result.scanRecord?.deviceName }.getOrNull()
             ?: runCatching { device.name }.getOrNull()
         val byName = name != null && CLUSTER_NAME_RE.containsMatchIn(name)
         val d = Discovered(

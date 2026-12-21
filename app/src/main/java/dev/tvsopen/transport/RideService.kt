@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.tvsopen.session.ParkedInfo
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import dev.tvsopen.Nucleus
 import dev.tvsopen.R
 import dev.tvsopen.log.Log
@@ -78,6 +79,7 @@ class RideService : android.app.Service() {
      * this keeps us actually running. Partial, not full — the screen stays off.
      */
     @Volatile private var linkWakeLock: PowerManager.WakeLock? = null
+    private val wakeLockGuard = Any()
 
     /** True after a CONNECTED state, so a disconnect records where the scooter was left. */
     private var hadLiveLink = false
@@ -122,20 +124,27 @@ class RideService : android.app.Service() {
     )
 
     private fun holdWakeLock() {
-        if (linkWakeLock?.isHeld == true) return
-        val pm = getSystemService(PowerManager::class.java) ?: return
-        linkWakeLock = pm.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK, "TVSRide:link",
-        ).apply {
-            setReferenceCounted(false)
-            acquire()
+        // Serialised with releaseWakeLock: an unsynchronised
+        // check-assign-acquire racing a release could orphan a held lock
+        // that nothing references again.
+        synchronized(wakeLockGuard) {
+            if (linkWakeLock?.isHeld == true) return
+            val pm = getSystemService(PowerManager::class.java) ?: return
+            linkWakeLock = pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "TVSRide:link",
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            Log.i(TAG, "wake lock held for link lifetime")
         }
-        Log.i(TAG, "wake lock held for link lifetime")
     }
 
     private fun releaseWakeLock() {
-        runCatching { if (linkWakeLock?.isHeld == true) linkWakeLock?.release() }
-        linkWakeLock = null
+        synchronized(wakeLockGuard) {
+            runCatching { if (linkWakeLock?.isHeld == true) linkWakeLock?.release() }
+            linkWakeLock = null
+        }
     }
 
     override fun onCreate() {
@@ -387,8 +396,16 @@ class RideService : android.app.Service() {
         /** Greeting → alert replay → keepalive for this connect; cancelled on disconnect. */
         private var connectedJob: Job? = null
 
+        /**
+         * Scope bound to this link's job (set in [start]): children launched
+         * here die with the link. Launching them on the service scope let a
+         * repeater from a torn-down link keep writing beside its successor.
+         */
+        private var linkScope: CoroutineScope = scope
+
         override fun start(onState: suspend (ConnectionState) -> Unit): LinkTask = JobTask(
             scope.launch {
+                linkScope = CoroutineScope(coroutineContext)
                 // The link owns a wake lock while connected; without it the
                 // keepalive and nav loops stall the moment the screen goes off.
                 // Held on CONNECTED and released on DISCONNECTED rather than for
@@ -450,19 +467,19 @@ class RideService : android.app.Service() {
                 }
                 launch {
                     var lastAlert: ClusterAlert? = null
-                    var ringingCall: ClusterAlert? = null
+                    val ringingCall = AtomicReference<ClusterAlert?>()
                     var callRepeatJob: Job? = null
                     Session.alert.collect { alert ->
                         val t = link.transport ?: return@collect
                         if (t.state.value != ConnectionState.CONNECTED) {
                             lastAlert = alert
                             if (alert?.kind == ClusterAlert.Kind.CALL) {
-                                ringingCall = alert
+                                ringingCall.set(alert)
                                 if (callRepeatJob == null) {
-                                    callRepeatJob = startCallFrameRepeater(drv) { ringingCall }
+                                    callRepeatJob = startCallFrameRepeater(drv, linkScope) { ringingCall.get() }
                                 }
                             } else {
-                                ringingCall = null
+                                ringingCall.set(null)
                                 callRepeatJob?.cancel()
                                 callRepeatJob = null
                             }
@@ -476,17 +493,17 @@ class RideService : android.app.Service() {
                             // holds the newer key, so removal still clears.
                             if (!alert.sameContent(lastAlert)) sendAlert(drv, t, alert)
                             if (alert.kind == ClusterAlert.Kind.CALL) {
-                                ringingCall = alert
+                                ringingCall.set(alert)
                                 if (callRepeatJob == null) {
-                                    callRepeatJob = startCallFrameRepeater(drv) { ringingCall }
+                                    callRepeatJob = startCallFrameRepeater(drv, linkScope) { ringingCall.get() }
                                 }
                             } else {
-                                ringingCall = null
+                                ringingCall.set(null)
                                 callRepeatJob?.cancel()
                                 callRepeatJob = null
                             }
                         } else if (lastAlert?.kind == ClusterAlert.Kind.CALL) {
-                            ringingCall = null
+                            ringingCall.set(null)
                             callRepeatJob?.cancel()
                             callRepeatJob = null
                             sendCallEnded(drv, t)
@@ -544,7 +561,7 @@ class RideService : android.app.Service() {
             // sendRiderNameNow is still retrying its writes, and onDisconnected
             // cancels the child so a dead link cannot start a keepalive.
             connectedJob?.cancel()
-            connectedJob = scope.launch {
+            connectedJob = linkScope.launch {
                 // Greeting first, like the official sendInitialData:
                 // the cluster shows it on ignition, and a name saved
                 // while disconnected goes out on the next connect. Awaited
@@ -557,6 +574,12 @@ class RideService : android.app.Service() {
                 link.transport?.let { t ->
                     Session.alert.value?.let { alert ->
                         sendAlert(drv, t, alert)
+                    }
+                    // Music is a StateFlow: a track unchanged across a
+                    // reconnect is not re-emitted, so replay it here too.
+                    Session.music.value?.let { music ->
+                        val frames = drv.buildMusic(music)
+                        if (frames.isNotEmpty()) writeAll(t, frames)
                     }
                 }
                 if (driver.capabilities.keepalive) {
@@ -703,11 +726,15 @@ class RideService : android.app.Service() {
         }
     }
 
-    /** Repeats the current caller row at the rider-configured cadence (default: TVS Connect's 80 ms). */
+    /**
+     * Repeats the current caller row at the rider-configured cadence (default: TVS Connect's 80 ms).
+     * Launched on the link scope so the repeater dies with its link, not with the service.
+     */
     private fun startCallFrameRepeater(
         driver: ProtocolDriver,
+        linkScope: CoroutineScope,
         currentCall: () -> ClusterAlert?,
-    ): Job = scope.launch {
+    ): Job = linkScope.launch {
         val intervalMs = RidePrefs.load(this@RideService).callerRepeatMs
         while (currentCall() != null) {
             delay(intervalMs)

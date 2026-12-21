@@ -3,6 +3,7 @@ package dev.tvsopen.ui.app
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -270,6 +271,8 @@ internal fun AppRoot(
                                         Uri.parse("package:${ctx.packageName}"),
                                     ),
                                 )
+                            }.onFailure {
+                                Toast.makeText(ctx, "Couldn't open settings", Toast.LENGTH_SHORT).show()
                             }
                         },
                     ) { Text("Open settings") }

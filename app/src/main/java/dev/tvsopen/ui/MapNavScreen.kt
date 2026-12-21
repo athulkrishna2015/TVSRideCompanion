@@ -332,10 +332,20 @@ fun MapNavScreen(
                     })
                     setTileSource(TileSourceFactory.MAPNIK)
                     // A MapView rebuilt after a configuration change picks
-                    // up where the last one was; a fresh visit starts here.
+                    // up where the last one was; a fresh visit starts at the
+                    // best known point (restored camera, then live state),
+                    // and the first-fix effect centres once GPS arrives.
+                    // No hard-coded fallback centre: none is right for
+                    // every rider, and a wrong one frames the wrong place.
                     val cam = vm.camera
                     controller.setZoom(cam?.zoom ?: 15.0)
-                    controller.setCenter(GeoPoint(cam?.center?.lat ?: 11.25, cam?.center?.lon ?: 75.78))
+                    val startAt = cam?.center
+                        ?: vm.state.value.myLoc
+                        ?: vm.state.value.destination
+                        ?: vm.state.value.route?.points?.firstOrNull()
+                    if (startAt != null) {
+                        controller.setCenter(GeoPoint(startAt.lat, startAt.lon))
+                    }
                     mapViewRef = this
                 }
             },

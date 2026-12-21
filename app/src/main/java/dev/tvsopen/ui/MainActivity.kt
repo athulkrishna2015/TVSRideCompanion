@@ -92,10 +92,7 @@ class MainActivity : AppCompatActivity() {
 
         val actions = buildActions()
         setContent { Content(actions) }
-        NavTargetIntent.readAndClear(intent)?.let { dest ->
-            viewModel.onExternalDestination(dest)
-            Log.i("App", "external map link opened")
-        }
+        consumeNavTarget(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -103,7 +100,22 @@ class MainActivity : AppCompatActivity() {
         // singleTop: the trampoline's forwarded intent arrives here when
         // the app is already up — same validated handling as onCreate.
         setIntent(intent)
-        NavTargetIntent.readAndClear(intent)?.let { dest ->
+        consumeNavTarget(intent)
+    }
+
+    /**
+     * Consume a trampoline handoff exactly once. The event-id check is
+     * persisted because the system can redeliver its own copy of the
+     * intent after process death, which removeExtra cannot stop.
+     */
+    private fun consumeNavTarget(intent: Intent?) {
+        val prefs = RidePrefs.load(this)
+        val dest = NavTargetIntent.readAndClear(intent) { eventId ->
+            val duplicate = prefs.lastNavTargetEventId == eventId
+            if (!duplicate) prefs.lastNavTargetEventId = eventId
+            duplicate
+        }
+        if (dest != null) {
             viewModel.onExternalDestination(dest)
             Log.i("App", "external map link opened")
         }

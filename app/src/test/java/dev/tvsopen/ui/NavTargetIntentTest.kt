@@ -56,6 +56,22 @@ class NavTargetIntentTest {
     }
 
     @Test
+    fun `readAndClear rejects a redelivered event id on a fresh intent copy`() {
+        fun handoff() = Intent(NavTargetIntent.ACTION).apply {
+            putExtra("nav_target_kind", "search")
+            putExtra("nav_target_label", "Example Beach")
+            putExtra("nav_target_event_id", "event-1")
+        }
+        assertEquals(
+            ExternalDestination.Search("Example Beach"),
+            NavTargetIntent.readAndClear(handoff()) { false },
+        )
+        // Process-death redelivery arrives as a new Intent with the same
+        // extras; the persisted-id predicate is what rejects the replay.
+        assertNull(NavTargetIntent.readAndClear(handoff()) { it == "event-1" })
+    }
+
+    @Test
     fun `DeepLinkActivity accepts text-plain shares with charset parameter`() {
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain; charset=utf-8"

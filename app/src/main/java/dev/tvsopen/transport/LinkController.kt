@@ -2,6 +2,7 @@ package dev.tvsopen.transport
 
 import dev.tvsopen.log.Log
 import dev.tvsopen.protocol.VehicleModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -180,6 +181,7 @@ internal class LinkController(
      * gives up. Without it a ride that starts with one drop is over.
      */
     @Volatile private var reconnectJob: LinkTask? = null
+    @Volatile private var switchJob: LinkTask? = null
     @Volatile private var reconnectAttempt = 0
 
     /** True while [scheduleReconnect] invokes [connect], so the counter survives reuse. */
@@ -231,14 +233,19 @@ internal class LinkController(
             host.rememberConnection(address, model)
             host.publish(ConnectionState.CONNECTING, model, address)
             host.notify("Switching to ${model.displayName}…")
-            scheduler.launch {
+            switchJob = scheduler.launch {
                 try {
                     runCatching { currentTransport?.disconnect() }
-                        .onFailure { log.w("old link close failed: ${it.message}") }
+                        .onFailure { e ->
+                            // Scope cancellation must propagate: swallowing it
+                            // fell through to connect() from a dead service.
+                            if (e is CancellationException) throw e
+                            log.w("old link close failed: ${e.message}")
+                        }
                 } finally {
                     switchingConnection = false
                 }
-                connect(address, model)
+                if (!tearingDown) connect(address, model)
             }
             log.i("switching connection to ${model.displayName}")
             return true
@@ -400,6 +407,8 @@ internal class LinkController(
         tearingDown = true
         reconnectJob?.cancel()
         reconnectJob = null
+        switchJob?.cancel()
+        switchJob = null
         host.recordParked()
         linkJob?.cancel()
         linkJob = null

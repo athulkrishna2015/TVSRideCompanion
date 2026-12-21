@@ -410,11 +410,6 @@ object Session {
         }
     }
 
-    fun reset() = synchronized(lock) {
-        _telemetry.value = Telemetry()
-        _hud.value = HudState()
-    }
-
     /** Mirror RideLog state into Session right after start/finish, not only
      *  when a distance frame arrives. Otherwise the More tab shows a stale
      *  ride list for the first stretch of every ride. */
@@ -480,7 +475,9 @@ object Session {
                 _lowFuelAlert.value = it
             }
         }
-        if (frame.dataId == 0x18) {
+        // 0x16 (TFT) carries the temperature instead of 0x18 on that model;
+        // feed whichever frame the cluster sent so thermal alerts fire there too.
+        if (frame.dataId == 0x18 || frame.dataId == NtorqFrames.TFT_16.dataId) {
             val temp = frame.field(Field.ENGINE_TEMPRATURE)?.toInt()
             if (temp != null) {
                 val events = thermal.onReading(temp, now)

@@ -291,6 +291,15 @@ class RidePrefs private constructor(private val ctx: Context) {
     /** Observable so the More footer updates on save/clear. */
     val riderNameFlow: StateFlow<String?> = _riderName.asStateFlow()
 
+    /** Event id of the last consumed external-nav handoff; survives process death. */
+    var lastNavTargetEventId: String?
+        get() = sp.getString(KEY_LAST_NAV_EVENT_ID, null)
+        set(value) {
+            sp.edit().apply {
+                if (value == null) remove(KEY_LAST_NAV_EVENT_ID) else putString(KEY_LAST_NAV_EVENT_ID, value)
+            }.apply()
+        }
+
     fun updateRiderName(value: String?) {
         val trimmed = value?.trim()?.takeIf { it.isNotEmpty() }
         _riderName.value = trimmed
@@ -355,6 +364,7 @@ class RidePrefs private constructor(private val ctx: Context) {
         private const val KEY_LAST_ADDRESS = "last_address"
         private const val KEY_LAST_MODEL = "last_model"
         private const val KEY_RIDER_NAME = "rider_name"
+        private const val KEY_LAST_NAV_EVENT_ID = "last_nav_target_event_id"
         private const val KEY_ONLY_SMART_XONNECT = "only_smart_xonnect"
         private const val KEY_NAVIGATION_MIRRORING = "navigation_mirroring"
         private const val KEY_MIRROR_PHONE_CALLS = "mirror_phone_calls"

@@ -65,6 +65,9 @@ class ScooterPairing(private val context: Context) {
 
     private var registered = false
 
+    /** Address of the in-flight [pair] call; bond events for others are ignored. */
+    private var pendingAddress: String? = null
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
             if (intent.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
@@ -74,6 +77,11 @@ class ScooterPairing(private val context: Context) {
             val device = intent.getParcelableExtra<BluetoothDevice>(
                 BluetoothDevice.EXTRA_DEVICE,
             ) ?: return
+            if (pendingAddress != null &&
+                !device.address.equals(pendingAddress, ignoreCase = true)
+            ) {
+                return
+            }
             val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
             when (state) {
                 BluetoothDevice.BOND_BONDING -> {
@@ -83,6 +91,7 @@ class ScooterPairing(private val context: Context) {
 
                 BluetoothDevice.BOND_BONDED -> {
                     Log.i(TAG, "bonded with ${device.address}")
+                    pendingAddress = null
                     _state.value = BondState.Paired(device.address)
                 }
 
@@ -93,10 +102,12 @@ class ScooterPairing(private val context: Context) {
                         // BOND_NONE with no reason is the normal idle/unpair
                         // result, not a failed pairing attempt.
                         Log.i(TAG, "bond cleared for ${device.address}")
+                        pendingAddress = null
                         _state.value = BondState.Idle
                         return
                     }
                     Log.w(TAG, "bond failed with ${device.address}, reason=$reason")
+                    pendingAddress = null
                     _state.value = BondState.Failed(device.address, BondFailure.describe(reason))
                 }
             }
@@ -108,7 +119,7 @@ class ScooterPairing(private val context: Context) {
         val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
                 context.registerReceiver(receiver, filter)
@@ -144,6 +155,7 @@ class ScooterPairing(private val context: Context) {
             Log.w(TAG, "pair: no device for $address")
             return false
         }
+        pendingAddress = address
         if (isBonded(address)) {
             _state.value = BondState.Paired(address)
             return true

@@ -281,12 +281,6 @@ internal class MapNavViewModel(
     /** True between [onScreenShown] and [close]: GPS and TTS are live. */
     private var active = false
 
-    /**
-     * Screen hidden but navigation intentionally continues (reconnect
-     * resume / screen-off guidance): the ticker keeps publishing HUD;
-     * only the camera/GPS-listener cosmetics differ from [active].
-     */
-    private var screenHidden = false
     private var voice: Announcer? = null
 
     private val offRoute = OffRouteTimer()
@@ -381,7 +375,8 @@ internal class MapNavViewModel(
      * GPS/TTS stay live because guidance must work screen-off.
      */
     fun onScreenHidden() {
-        screenHidden = true
+        // Intentionally no state change: hiding the screen does not stop
+        // navigation, GPS or TTS (screen-off guidance depends on them).
     }
 
     /**
@@ -391,7 +386,6 @@ internal class MapNavViewModel(
     fun close() {
         if (!active && !navigatingNow()) return
         active = false
-        screenHidden = false
         stopNav()
         searchJob?.cancel()
         liveSearchJob?.cancel()

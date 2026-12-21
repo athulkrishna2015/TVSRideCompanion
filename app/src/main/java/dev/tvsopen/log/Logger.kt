@@ -160,7 +160,10 @@ internal class Logger(
     }
 
     /** True once there is a log file worth exporting. */
-    fun hasLogFile(): Boolean = fileDir?.let { File(it, LIVE_FILE) }?.exists() == true
+    fun hasLogFile(): Boolean {
+        val dir = synchronized(lock) { fileDir }
+        return dir?.let { File(it, LIVE_FILE) }?.exists() == true
+    }
 
     /** One file of an export bundle, opened and bounded while [lock] was held. */
     private class ExportSource(val header: String, val stream: InputStream)

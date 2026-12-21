@@ -588,9 +588,26 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
                 return
             }
             Log.d(TAG, "descriptor write status=$status")
-            // One CCCD write at a time: firing the next while one is pending
-            // makes the stack refuse it, so the queue advances here.
-            writeNextCccd(g)
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                cccdAttempts = 0
+                // One CCCD write at a time: firing the next while one is
+                // pending makes the stack refuse it, so the queue advances here.
+                writeNextCccd(g)
+                return
+            }
+            // A failed CCCD write must not read as success: notifications
+            // never enable, so no inbound telemetry arrives — yet the link
+            // would sit CONNECTED forever. Retry the same descriptor a
+            // bounded number of times; past that, fail the link.
+            Log.w(TAG, "CCCD write failed status=$status; retrying descriptor")
+            if (cccdAttempts < CCCD_MAX_RETRIES) {
+                cccdAttempts++
+                synchronized(cccdLock) { cccdQueue.addFirst(descriptor) }
+                writeNextCccd(g)
+            } else {
+                Log.e(TAG, "CCCD write failed after retries; failing link")
+                failLink(g)
+            }
         }
     }
 
@@ -598,6 +615,9 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
      * the callback arrives on a binder thread, not the caller's. */
     private val cccdQueue = ArrayDeque<BluetoothGattDescriptor>()
     private val cccdLock = Any()
+
+    /** Consecutive failed CCCD attempts for the descriptor at the queue head. */
+    private var cccdAttempts = 0
 
     @SuppressLint("MissingPermission")
     private fun writeNextCccd(g: BluetoothGatt) {
@@ -633,8 +653,15 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
             }
         }
         if (!ok) {
-            Log.w(TAG, "CCCD write refused; continuing with the rest")
-            writeNextCccd(g)
+            Log.w(TAG, "CCCD write refused synchronously")
+            if (cccdAttempts < CCCD_MAX_RETRIES) {
+                cccdAttempts++
+                synchronized(cccdLock) { cccdQueue.addFirst(next) }
+                writeNextCccd(g)
+            } else {
+                Log.e(TAG, "CCCD write refused after retries; failing link")
+                failLink(g)
+            }
         }
     }
 
@@ -767,6 +794,9 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
 
     companion object {
         private const val TAG = "ScooterBle"
+
+        /** Bounded CCCD retries before the link is failed and reconnect runs. */
+        private const val CCCD_MAX_RETRIES = 2
 
         /**
          * How long to wait for `onMtuChanged` before starting discovery anyway.

@@ -494,10 +494,18 @@ class MapsNotificationListener : NotificationListenerService() {
     private val replayRunnable: Runnable = object : Runnable {
         override fun run() {
             replaying = true
-            runCatching { activeNotifications }
-                .getOrDefault(emptyArray())
-                .forEach { onNotificationPosted(it) }
-            replaying = false
+            try {
+                runCatching { activeNotifications }
+                    .getOrDefault(emptyArray())
+                    .forEach {
+                        runCatching { onNotificationPosted(it) }
+                            .onFailure { e -> Log.w(TAG, "replay of one notification failed", e) }
+                    }
+            } finally {
+                // A throw mid-replay must not wedge replaying=true forever:
+                // call/message mirroring checks it and would stay silent.
+                replaying = false
+            }
             val hud = Session.hud.value
             val live = hud.active && hud.distanceMeters >= 0
             if (!live && replayAttempts < REPLAY_MAX_ATTEMPTS) {
@@ -514,10 +522,16 @@ class MapsNotificationListener : NotificationListenerService() {
         // current notifications so the cluster picks it up immediately; old
         // call/message alerts are deliberately not sent as new ones.
         replaying = true
-        runCatching { activeNotifications }
-            .getOrDefault(emptyArray())
-            .forEach { onNotificationPosted(it) }
-        replaying = false
+        try {
+            runCatching { activeNotifications }
+                .getOrDefault(emptyArray())
+                .forEach {
+                    runCatching { onNotificationPosted(it) }
+                        .onFailure { e -> Log.w(TAG, "replay of one notification failed", e) }
+                }
+        } finally {
+            replaying = false
+        }
         Log.i(TAG, "listener connected; ${allowedPackages().size} allowed maps packages")
     }
 

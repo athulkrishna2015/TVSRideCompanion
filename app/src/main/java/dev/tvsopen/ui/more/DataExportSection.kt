@@ -3,6 +3,7 @@ package dev.tvsopen.ui.more
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +57,10 @@ internal fun DataExportCard(modifier: Modifier = Modifier) {
                         runCatching { DataExport.writeFile(ctx) }
                             .onFailure { Log.w(TAG, "data export write failed", it) }
                             .getOrNull()
-                    } ?: return@launch
+                    } ?: run {
+                        Toast.makeText(ctx, "Export failed", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
                     ctx.startActivity(shareIntent(ctx, file, subject, chooserTitle))
                 }
             }) {

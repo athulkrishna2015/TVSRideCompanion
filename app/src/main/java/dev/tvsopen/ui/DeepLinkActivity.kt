@@ -21,6 +21,7 @@ import dev.tvsopen.nav.maps.ExternalMapLink
 import dev.tvsopen.nav.maps.cleanLabel
 import dev.tvsopen.nav.maps.inRange
 import dev.tvsopen.nav.maps.searchOrNull
+import java.util.UUID
 
 class DeepLinkActivity : Activity() {
 
@@ -46,8 +47,9 @@ class DeepLinkActivity : Activity() {
 /**
  * The trampoline → MainActivity handoff: a fresh explicit intent with
  * only typed extras (never the incoming intent), so nothing unvalidated
- * crosses. MainActivity removes the extras after reading, so rotation
- * and process-death recreation cannot re-fire the destination.
+ * crosses. MainActivity removes the extras after reading (rotation-safe)
+ * and checks the persisted event id (process-death redelivery-safe), so
+ * the destination fires exactly once.
  */
 internal object NavTargetIntent {
 
@@ -69,7 +71,7 @@ internal object NavTargetIntent {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(EXTRA_EVENT_ID, System.nanoTime())
+            putExtra(EXTRA_EVENT_ID, UUID.randomUUID().toString())
         }
         when (dest) {
             is ExternalDestination.Point -> intent.apply {
@@ -86,8 +88,16 @@ internal object NavTargetIntent {
         return intent
     }
 
-    /** Read and strip the handoff extras; null when this is not one. */
-    fun readAndClear(intent: Intent?): ExternalDestination? {
+    /**
+     * Read and strip the handoff extras; null when this is not one.
+     * [isDuplicate] reports (and records) an event id already consumed:
+     * the system can redeliver its own copy of the intent after process
+     * death, which removeExtra on our copy cannot stop.
+     */
+    fun readAndClear(
+        intent: Intent?,
+        isDuplicate: (String) -> Boolean = { false },
+    ): ExternalDestination? {
         if (intent?.action != ACTION) return null
         val dest = when (intent.getStringExtra(EXTRA_KIND)) {
             KIND_POINT -> {
@@ -108,7 +118,9 @@ internal object NavTargetIntent {
             KIND_SEARCH -> intent.getStringExtra(EXTRA_LABEL)?.let(::searchOrNull)
             else -> null
         }
+        val eventId = intent.getStringExtra(EXTRA_EVENT_ID)
         EXTRA_KEYS.forEach(intent::removeExtra)
+        if (eventId != null && isDuplicate(eventId)) return null
         return dest
     }
 }

@@ -84,12 +84,6 @@ class NavigationBridge(
     private var controlJob: Job? = null
     private var pingJob: Job? = null
 
-    /**
-     * Line 1 width on this cluster. The Ntorq has 10 chars on line 1 and
-     * 12 on line 2; this property is retained for the legacy one-line path.
-     */
-    var textRowChars: Int = RowChars.NTORQ
-
     /** Ntorq second-line width, which is where the street/distance row goes. */
     var secondTextRowChars: Int = RowChars.NTORQ_LINE_2
 
