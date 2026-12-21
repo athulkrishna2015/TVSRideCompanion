@@ -120,7 +120,6 @@ internal object NavTargetIntent {
         }
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID)
         EXTRA_KEYS.forEach(intent::removeExtra)
-        if (eventId != null && isDuplicate(eventId)) return null
-        return dest
+        return if (eventId != null && isDuplicate(eventId)) null else dest
     }
 }

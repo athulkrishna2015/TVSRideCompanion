@@ -192,6 +192,29 @@ internal class LinkController(
     @Volatile private var switchingConnection = false
 
     /**
+     * Close the old GATT client, then connect to the new selection.
+     * [switchJob] is stored so [teardown] can cancel the switch mid-close:
+     * scope cancellation inside `disconnect()` must propagate (hence the
+     * CancellationException rethrow) rather than fall through to [connect]
+     * from a destroyed service, and the teardown guard covers the rest.
+     */
+    private fun launchSwitch(address: String, model: VehicleModel) {
+        val closing = transport
+        switchJob = scheduler.launch {
+            try {
+                runCatching { closing?.disconnect() }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        log.w("old link close failed: ${e.message}")
+                    }
+            } finally {
+                switchingConnection = false
+            }
+            if (!tearingDown) connect(address, model)
+        }
+    }
+
+    /**
      * Connect and begin streaming. Called from the UI once a scooter is picked.
      *
      * Returns false when the link could not even be started (no adapter, bad
@@ -233,20 +256,7 @@ internal class LinkController(
             host.rememberConnection(address, model)
             host.publish(ConnectionState.CONNECTING, model, address)
             host.notify("Switching to ${model.displayName}…")
-            switchJob = scheduler.launch {
-                try {
-                    runCatching { currentTransport?.disconnect() }
-                        .onFailure { e ->
-                            // Scope cancellation must propagate: swallowing it
-                            // fell through to connect() from a dead service.
-                            if (e is CancellationException) throw e
-                            log.w("old link close failed: ${e.message}")
-                        }
-                } finally {
-                    switchingConnection = false
-                }
-                if (!tearingDown) connect(address, model)
-            }
+            launchSwitch(address, model)
             log.i("switching connection to ${model.displayName}")
             return true
         }
