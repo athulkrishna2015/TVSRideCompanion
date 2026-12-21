@@ -299,6 +299,10 @@ components:
     typography: "{typography.caption}"
 ---
 
+<!-- Scope note: this token set is a marketing-site design reference.
+Only the palette and type scales are borrowed by the app (see
+`ui/theme/Theme.kt`); it is not guidance for app screens. -->
+
 ## Overview
 
 Coinbase reads like an institutional financial brand that happens to trade crypto — the marketing surfaces are quiet, white-canvas, editorially-spaced, and almost monochromatic. The single brand voltage is **Coinbase Blue** (`{colors.primary}` — #0052ff), used scarcely: every primary CTA pill, the brand wordmark, and inline emphasis links. Beyond that one blue, the system is white canvas + ink + soft gray elevation bands + a deep near-black editorial canvas (`{colors.surface-dark}` — #0a0b0d) for full-bleed product-mockup heroes.

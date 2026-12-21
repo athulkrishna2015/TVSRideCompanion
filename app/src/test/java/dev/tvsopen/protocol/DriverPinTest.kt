@@ -134,7 +134,7 @@ class DriverPinTest {
         assertNull(g.buildTextRow(0, "Hi"))
         assertNull(g.buildCallerInfo("123", "A", 0))
         assertEquals(0, g.buildCallerFrames("123", "+91", "A").size)
-        assertNull(g.buildRiderName("Zaib"))
+        assertNull(g.buildRiderName("Test"))
         assertNull(g.buildChallengeResponse(hex("9B F2 00*17 FF")))
         assertFalse(g.capabilities.findMyScooter)
         assertFalse(g.capabilities.navigationHud)
@@ -365,20 +365,20 @@ class DriverPinTest {
     fun `ntorq caller frames is one 20-byte text row and ignores the country code`() {
         // The official app sends the resolved contact name only; the number is
         // used only when there is no contact name.
-        val expected = hex("5B 43 41 61 72 61 76 00*12 FF")
+        val expected = hex("5B 43 52 69 64 65 72 00*12 FF")
         val d = NtorqDriver()
-        val withCode = d.buildCallerFrames("9876543210", "+91", "Aarav")
+        val withCode = d.buildCallerFrames("0000000000", "+91", "Rider")
         assertEquals(1, withCode.size)
         assertArrayEquals(expected, withCode[0])
-        val withoutCode = d.buildCallerFrames("9876543210", null, "Aarav")
+        val withoutCode = d.buildCallerFrames("0000000000", null, "Rider")
         assertEquals(1, withoutCode.size)
         assertArrayEquals(expected, withoutCode[0])
-        assertArrayEquals(expected, d.buildCallerInfo("9876543210", "Aarav", Command.CALL_RINGING))
+        assertArrayEquals(expected, d.buildCallerInfo("0000000000", "Rider", Command.CALL_RINGING))
     }
 
     @Test
     fun `jupiter has no single-row caller info`() {
-        assertNull(JupiterDriver(VehicleModel.JUPITER_125).buildCallerInfo("9876543210", "Aarav", 0))
+        assertNull(JupiterDriver(VehicleModel.JUPITER_125).buildCallerInfo("0000000000", "Rider", 0))
     }
 
     // ---- optional builders -----------------------------------------------
@@ -396,10 +396,10 @@ class DriverPinTest {
 
     @Test
     fun `rider name frame is the same through both drivers`() {
-        // "Zaib" = 5A 61 69 62.
-        val expected = hex("5B 52 5A 61 69 62 00*13 FF")
-        assertArrayEquals(expected, NtorqDriver().buildRiderName("Zaib"))
-        assertArrayEquals(expected, JupiterDriver(VehicleModel.JUPITER_110).buildRiderName("Zaib"))
+        // "Test" = 54 65 73 74.
+        val expected = hex("5B 52 54 65 73 74 00*13 FF")
+        assertArrayEquals(expected, NtorqDriver().buildRiderName("Test"))
+        assertArrayEquals(expected, JupiterDriver(VehicleModel.JUPITER_110).buildRiderName("Test"))
     }
 
     @Test

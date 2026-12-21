@@ -135,7 +135,7 @@ installed from a pre-key build has a different signature and needs
 Verify who signed an APK with `apksigner`, **not** `keytool`:
 
 ```bash
-$(ls -d ~/Android/Sdk/build-tools/*/apksigner | sort -V | tail -1) \
+$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1) \
   verify --print-certs TVSRide-v4.1.1.apk
 ```
 
@@ -151,8 +151,9 @@ CN=TVSRideCompanion, OU=dev.tvsopen, O=TVSRide, L=NA, ST=NA, C=IN
 SHA-256 089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030
 ```
 
-The keystore itself is **not in the repository**. It lives in `~/tvs-signing/`
-and reaches CI only as the `TVS_KEYSTORE_B64` secret. Back it up: if it is
+The keystore itself is **not in the repository**. It lives outside the repo
+(local path intentionally not recorded) and reaches CI only as the
+`TVS_KEYSTORE_B64` secret. Back it up: if it is
 lost, an installed app can never be updated again, only uninstalled, which
 discards its settings and log. `key.properties`, `*.jks` and `*.keystore` are
 gitignored as a backstop for a local build that writes them into the tree.
@@ -219,7 +220,7 @@ Screenshots — `android screen capture` writes the file directly, which beats
 piping `adb exec-out screencap`:
 
 ```bash
-android screen capture -o /tmp/opencode/shot.png
+android screen capture -o /tmp/shot.png
 ```
 
 To inspect the view tree instead of squinting at pixels:
@@ -268,21 +269,23 @@ in-memory ring and mirrored to a rotating file.
 | | Path |
 | :--- | :--- |
 | On device | `/data/data/dev.tvsopen/files/logs/tvsride.log` |
-| Pulled, whole day 2026-10-13 | `~/ntorq-capture/device/tvsride.log` |
-| Pulled, per-session | `~/ntorq-capture/session{,2,3}.log` |
-| Screenshots (contain personal data) | `~/shots/`, `~/ntorq-capture/` |
-| Cluster photos | `ref/1791877874784` — **gitignored, do not commit** |
+| Pulled, whole day | `<capture-dir>/device/tvsride.log` |
+| Pulled, per-session | `<capture-dir>/session{,2,3}.log` |
+| Screenshots (contain personal data) | `<capture-dir>/`, `<shots-dir>/` |
+| Cluster photos | `ref/<photo-file>` — **gitignored, do not commit** |
 
-The whole-day file is 12,237 lines / 910 KB and covers `01:04` to `13:20`. All
-four of those locations hold **the rider's street name and the cluster MAC** and
-are deliberately outside the repo. `~/ntorq-capture/` is the one to read when
-reconstructing a session.
+`<capture-dir>` is a local, gitignored directory outside version control; its
+exact path is intentionally not recorded here. A whole-day pull runs to
+roughly 12,000 lines / 900 KB. All four of those locations hold **personal
+data (street names, the cluster MAC, daily routine)** and are deliberately
+outside the repo. `<capture-dir>/` is the one to read when reconstructing a
+session.
 
 ```bash
 # live in the app: third tab
 # off the device — works because the released APK is debuggable:
 adb shell run-as dev.tvsopen ls -l files/logs/
-adb exec-out run-as dev.tvsopen cat files/logs/tvsride.log > ~/ntorq-capture/device/tvsride.log
+adb exec-out run-as dev.tvsopen cat files/logs/tvsride.log > <capture-dir>/device/tvsride.log
 ```
 
 Rotation keeps three files: `tvsride.log`, `tvsride.2.log`, `tvsride.3.log`,
@@ -297,7 +300,7 @@ which reads exactly like a fuel field behaving strangely. It cost a false
 python3 - <<'PY'
 import re, glob, collections
 hist = collections.Counter()
-for path in sorted(glob.glob("~/ntorq-capture/*.log")):
+for path in sorted(glob.glob("<capture-dir>/*.log")):
     for m in re.finditer(r'\b5[Aa]\s*([0-9A-Fa-f]{2})((?:\s+[0-9A-Fa-f]{2}){6,})',
                          open(path, errors="ignore").read()):
         b = [int(x, 16) for x in m.group(2).split()]
@@ -324,7 +327,7 @@ Two rules learned the hard way, both about the same thing:
 
 ## Testing against real hardware
 
-**As of 2026-10-13 the rider's scooter is out of service — its battery is flat
+**The rider's scooter is currently out of service — its battery is flat
 and it will not turn over. Do not plan on hardware verification.** The phone
 stays available; the cluster does not. Everything below is for whenever it
 comes back, and should be read as deferred rather than pending.
@@ -378,13 +381,13 @@ Verified end-to-end 2026-12-13 on the tablet against the laptop simulator:
   auto-connects to its remembered simulator MAC. Its upstream dbus-python
   transport does not register on modern BlueZ (RegisterService is gone;
   needs RegisterApplication + ObjectManager `GetManagedObjects` + working
-  mainloop dispatch). The working copy lives durably at **`~/ntorq-sim/`**
-  (not `/tmp` — a tmp cleanup once wiped it), and the dbus-fast transport
-  (`ntorq/gatt/fastserver.py`), the `tools/simrunner.py` asyncio runner and
-  the `music` console command (injects cluster MUSIC button frames) are
-  committed in the ntorq-console repo itself (main), so a fresh clone at
-  `~/ntorq-sim` is runnable as-is. Start it with
-  `setsid nohup python3 -u ~/ntorq-sim/tools/simrunner.py > /tmp/opencode/simrun2.log 2>&1 < /dev/null &`
+  mainloop dispatch). Keep the working copy in a durable local simulator
+  checkout (`<sim-checkout>/`, not `/tmp` — a tmp cleanup once wiped it). The
+  dbus-fast transport (`ntorq/gatt/fastserver.py`), the `tools/simrunner.py`
+  asyncio runner and the `music` console command (injects cluster MUSIC
+  button frames) are committed in the ntorq-console repo itself (main), so a
+  fresh clone is runnable as-is. Start it with
+  `setsid nohup python3 -u <sim-checkout>/tools/simrunner.py > /tmp/simrun.log 2>&1 < /dev/null &`
   and confirm `REGISTERED` in the log. A simulator pass proves the
   phone-side path (scan/connect/frames), not cluster rendering.
 - **Mock ride**: GPX Mock Location (F-Droid `su.mya.mocklock`) replays a

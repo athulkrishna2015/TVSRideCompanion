@@ -18,7 +18,7 @@ class ModelDefaultsTest {
     fun `a name with no model still guesses UNKNOWN`() {
         // The cluster advertises no model in its name; the scan screen applies
         // the rider's 125 default separately. Detection alone must stay honest.
-        assertEquals(VehicleModel.UNKNOWN, VehicleModel.detect("TVSBT800450"))
+        assertEquals(VehicleModel.UNKNOWN, VehicleModel.detect("TVSBT000000"))
     }
 
     @Test

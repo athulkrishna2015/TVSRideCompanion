@@ -51,7 +51,7 @@ A second shape arrives near the destination (recorded 2026-10-14):
 | Extra | Actual value |
 | :--- | :--- |
 | `EXTRA_TITLE` | `"Arrive at 11:41 AM"` — an instruction, not a distance |
-| `EXTRA_TEXT` | `"Drive 1 min (450 m) to Perambra"` — metrics **and** the real distance |
+| `EXTRA_TEXT` | `"Drive 1 min (450 m) to Exampletown"` — metrics **and** the real distance |
 | `EXTRA_SUB_TEXT` | `"1 hr 8 min · 38 km · 9:16 PM ETA"` — trip totals, not turn distance |
 
 That second shape carried a real bug: longest-first unit matching read the
@@ -74,7 +74,7 @@ One provider behaviour is worth recording on its own: **Google Maps cancels its
 own navigation notification and reposts it**, roughly 9–13 seconds apart,
 depending on whether the route is actively guiding. Clearing the HUD the instant
 a notification is removed therefore blanked the cluster mid-journey. Removal is
-debounced by 12 s and a repost cancels the pending clear — a period chosen from
+debounced by 15 s and a repost cancels the pending clear — a period chosen from
 those observed gaps, not from a guess.
 
 ### The live provider is the official TVS app, not Google Maps
@@ -83,7 +83,7 @@ Observed on device 2026-10-14, and this changes which field matters:
 
 | Extra | Actual value |
 | :--- | :--- |
-| `EXTRA_TITLE` | `"Turn left onto Perambra Chembra Koorachundu Road"` — maneuver **with** the street |
+| `EXTRA_TITLE` | `"Turn left onto Example Road"` — maneuver **with** the street |
 | `EXTRA_TEXT` | `"2.32 km • 3 min • 11:40 AM ETA"` — trip metrics, not a street |
 
 So `displayLine` prefers the title: it is the only field carrying the turn
@@ -92,13 +92,14 @@ and the maneuver never reached the dash at all — which reads as "only ETA, no
 turn-by-turn". The Google shape still works because a distance-only title parses
 to an empty maneuver and falls through to the street.
 
-The maneuver goes on the **primary** text channel (`0x5B 0x4F`,
-`DATA_ID_NAVIGATIONDATA1` — the only nav text ID the current official sender
-defines), with ETA/distance on the secondary `0x50`. An earlier revision had
-this backwards, and since the two-row path is taken whenever both lines are
-non-blank, the primary line carried ETA on every single frame. The cluster takes
-the line-1 distance from the `0x4E` control frame itself, so the text line must
-be the instruction — matching the manual's "AFTER 900m / TAKE RIGHT" layout.
+The app text goes on the single text channel (`0x5B 0x4F`,
+`DATA_ID_NAVIGATIONDATA1`): line 1 is firmware-rendered (distance-to-turn
+integer + pictogram from the `0x4E` control frame), so the app must not try
+to put a maneuver there, and the secondary `0x50` channel was never observed
+rendering on the Ntorq 125 Race. An earlier revision split text across both
+channels and carried ETA on the primary line; that is superseded — matching
+the manual's "AFTER 900m / TAKE RIGHT" layout is the firmware's job, not the
+app's.
 
 MapMyIndia (also present in the official APK) posts its own shape; Organic Maps
 follows the Android navigation notification convention. Neither has been observed
@@ -417,9 +418,9 @@ one in the official stream; ours sends the real frame directly.
   a hard-coded package list.
 - **Notification-repost dedup:** mirrored call/message alerts are keyed by the
   Android notification key (`AlertDedup`); no caller number or message body is
-  retained, hashed or logged. Navigation removal keeps a 12 s grace period for
+  retained, hashed or logged. Navigation removal keeps a 15 s grace period for
   Maps' cancel/repost cycle (above).
-- **Stale-nav watchdog:** if no new navigation step arrives for 60 s, the HUD is
+- **Stale-nav watchdog:** if no new navigation step arrives for 3 minutes, the HUD is
   cleared, because some maps apps leave the notification up after the ride
   ends. A distance-less “Starting navigation…” repost is ignored while a live
   step is active, so it cannot blank the cluster.

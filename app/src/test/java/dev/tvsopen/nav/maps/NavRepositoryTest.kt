@@ -37,8 +37,8 @@ class NavRepositoryTest {
     private fun repo(http: HttpGet, retryDelayMs: Long = 0L) =
         NavRepository(http, "test-agent/1", Dispatchers.Unconfined, retryDelayMs = retryDelayMs)
 
-    private val from = LatLon(11.2588, 75.7804)
-    private val to = LatLon(11.8745, 75.3704)
+    private val from = LatLon(51.5074, -0.1278)
+    private val to = LatLon(48.8566, 2.3522)
 
     private val okRoute = """
         {"code":"Ok","routes":[{
@@ -101,10 +101,10 @@ class NavRepositoryTest {
     @Test
     fun `fuzzy search retries loosened queries only after an empty answer`() = runBlocking {
         var calls = 0
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Example Beach, Kerala, India"}]"""
+        val hit = """[{"lat":"51.5074","lon":"-0.1278","display_name":"Example Beach, Example State"}]"""
         val http = FakeHttp { if (++calls == 1) "[]" else hit }
         val hits = repo(http).searchPlacesFuzzy("Springfield Beech!!")
-        assertEquals(listOf(PlaceResult("Example Beach", LatLon(11.2588, 75.7804))), hits)
+        assertEquals(listOf(PlaceResult("Example Beach", LatLon(51.5074, -0.1278))), hits)
         assertEquals(2, http.urls.size)
         assertTrue(http.urls[1].contains("q=Springfield+Beech"))
     }
@@ -112,10 +112,10 @@ class NavRepositoryTest {
     @Test
     fun `fuzzy search drops a trailing partial word as the retry`() = runBlocking {
         var calls = 0
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"}]"""
+        val hit = """[{"lat":"51.5074","lon":"-0.1278","display_name":"Springfield, Example State"}]"""
         val http = FakeHttp { if (++calls == 1) "[]" else hit }
         val hits = repo(http).searchPlacesFuzzy("Springfield Bea")
-        assertEquals(listOf(PlaceResult("Springfield", LatLon(11.2588, 75.7804))), hits)
+        assertEquals(listOf(PlaceResult("Springfield", LatLon(51.5074, -0.1278))), hits)
         assertEquals(2, http.urls.size)
         assertTrue(http.urls[1].contains("q=Springfield"))
     }
@@ -123,7 +123,7 @@ class NavRepositoryTest {
     @Test
     fun `fuzzy search spaces retries by retryDelayMs`() = runBlocking {
         var calls = 0
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"}]"""
+        val hit = """[{"lat":"51.5074","lon":"-0.1278","display_name":"Springfield, Example State"}]"""
         val http = FakeHttp { if (++calls == 1) "[]" else hit }
         val startMs = System.nanoTime() / 1_000_000L
         repo(http, retryDelayMs = 40L).searchPlacesFuzzy("Springfield Bea")
@@ -134,7 +134,7 @@ class NavRepositoryTest {
 
     @Test
     fun `fuzzy search does not retry after a hit`() = runBlocking {
-        val hit = """[{"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"}]"""
+        val hit = """[{"lat":"51.5074","lon":"-0.1278","display_name":"Springfield, Example State"}]"""
         val http = FakeHttp { hit }
         repo(http).searchPlacesFuzzy("Springfield")
         assertEquals(1, http.urls.size)
@@ -157,7 +157,7 @@ class NavRepositoryTest {
         repo(http).fetchRoutes(from, to)
         assertEquals(
             listOf(
-                "https://router.project-osrm.org/route/v1/driving/75.7804,11.2588;75.3704,11.8745" +
+                "https://router.project-osrm.org/route/v1/driving/-0.1278,51.5074;2.3522,48.8566" +
                     "?overview=full&geometries=geojson&steps=true&alternatives=true",
             ),
             http.urls,
@@ -186,7 +186,7 @@ class NavRepositoryTest {
     @Test
     fun `search parses hits and skips entries without coordinates`() = runBlocking {
         val body = """
-            [{"place_id":1,"lat":"11.2588","lon":"75.7804","display_name":"Springfield, Example State"},
+            [{"place_id":1,"lat":"51.5074","lon":"-0.1278","display_name":"Springfield, Example State"},
              {"place_id":2,"lat":"","lon":"75.0","display_name":"No Latitude, Nowhere"},
              {"place_id":3,"lat":"12.5","lon":"76.25"},
              7]
@@ -194,7 +194,7 @@ class NavRepositoryTest {
         val hits = repo(FakeHttp { body }).searchPlaces("spring")
         assertEquals(
             listOf(
-                PlaceResult("Springfield", LatLon(11.2588, 75.7804)),
+                PlaceResult("Springfield", LatLon(51.5074, -0.1278)),
                 // No display_name: the label falls back to the query.
                 PlaceResult("spring", LatLon(12.5, 76.25)),
             ),

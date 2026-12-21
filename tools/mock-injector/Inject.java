@@ -1,14 +1,14 @@
 // Device-side mock-location injector (hidden APIs, reflection only).
 //
 // Why this exists: `cmd location providers set-test-provider-location`
-// accepts only --location/--accuracy on this build (Android 14, Realme),
+// accepts only --location/--accuracy on this build (Android 14),
 // so fixes pushed through the shell command always carry speed 0 and no
 // bearing. Some consumers gate on those fields; this injector sets full
 // Location objects (speed + bearing) through the hidden
 // ILocationManager.setTestProviderLocation binder API instead.
 //
 // Build (host, Android SDK present):
-//   javac --release 8 -cp ~/Android/Sdk/platforms/android-34/android.jar \
+//   javac --release 8 -cp $ANDROID_HOME/platforms/android-34/android.jar \
 //       -d classes Inject.java
 //   <build-tools>/d8 --output dexout classes/Inject.class
 //   (cd dexout && zip ../inject.jar classes.dex)

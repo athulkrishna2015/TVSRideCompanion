@@ -192,7 +192,7 @@ object PacketBuilder {
     //
     // '-' and '+' are deliberately **kept**, not folded. '-' separates the
     // two halves of "NH-44" and folding it gives "NH 44", which is a
-    // different road name; and dropping '+' from "+919876543210" silently
+    // different road name; and dropping '+' from "+910000000000" silently
     // turns an international number into a local one, which is exactly
     // wrong for caller ID. Both are ASCII printable and very likely
     // renderable, though that is **unverified on the cluster** — worth

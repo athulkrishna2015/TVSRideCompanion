@@ -87,8 +87,8 @@ class ExternalMapLinkTest {
     @Test
     fun `non google hosts and non maps paths are ignored`() {
         assertNull(ExternalMapLink.fromViewData("https://example.com/maps/@51.5074,-0.1278"))
-        assertNull(ExternalMapLink.fromViewData("https://www.google.com/search?q=calicut"))
-        assertNull(ExternalMapLink.fromViewData("tel:+911234567890"))
+        assertNull(ExternalMapLink.fromViewData("https://www.google.com/search?q=exampletown"))
+        assertNull(ExternalMapLink.fromViewData("tel:+15550001234"))
         assertNull(ExternalMapLink.fromViewData(null))
         assertNull(ExternalMapLink.fromViewData(""))
     }

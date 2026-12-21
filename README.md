@@ -34,9 +34,9 @@ how releases are made is in [docs/RELEASING.md](docs/RELEASING.md).
 | Navigation HUD packets | **observed on the wire** — `0x5A 0x4E` and `0x5B 0x4F` reaching the cluster |
 | Caller ID / SMS | packets wired; cluster supports it per the manual; **not yet seen live** |
 | Text sanitiser | fixed on hardware — punctuation no longer becomes `X` |
-| Cluster alpha-numeric rows | **layout still unconfirmed** — see the open questions below |
+| Cluster alpha-numeric rows | asymmetric: 10-char firmware line 1, 12-char app text line 2 (confirmed on hardware) |
 | UI | adapted Material 3, light/dark/auto, **running on device** |
-| Tests | 175 JVM test methods over the protocol/nav layers, run in CI |
+| Tests | 800+ JVM test methods (protocol, nav, transport, UI), run in CI |
 | APK analysis | complete for the protocol packages |
 
 The handshake, GATT and navigation layouts are cross-checked against **two**
@@ -95,14 +95,16 @@ you add providers by package name; only add apps you trust to post navigation,
 call or message notifications. Call/message classification is structural
 (telecom extras, `MessagingStyle`), not a hard-coded package list. A reposted
 call/message notification is deduplicated by the Android notification key, and
-a 60 s watchdog clears the cluster HUD when no new navigation step arrives.
+a 3-minute watchdog clears the cluster HUD when no new navigation step arrives.
 **Notification access: granted and receiving** in More reflects whether the
 listener is actually bound, not just whether the Settings toggle is on. If the
 system kills the listener, the app asks to be rebound so mirroring recovers
 without a restart.
 
-The cluster gets a two-line layout: the maneuver on the 10-character line 1 and
-the place name / ETA rolling on the 12-character line 2. Spanish instructions
+The cluster's first line is firmware-rendered (distance-to-turn integer +
+pictogram from the control frame); the app writes its text — the countdown
+phrase inside 1 km of a turn, the rolling street name beyond it — on the
+12-character second line. Spanish instructions
 are recognised from the notification *content* (`gira a la izquierda`,
 `Llegada: …`, `primera salida`) rather than from a UI locale switch. Roundabout
 exits 1–7 map to the vendor's seven bearing pictograms, and road words are
@@ -122,21 +124,22 @@ capture and debugging — it costs battery, so turn it off again afterwards.
 
 Those are two different claims and it is worth keeping them apart: the app has
 been driven on a real phone many times, and the owner's own Ntorq 125 was
-connected on 2026-10-13 (below). The cluster is currently out of service, so no
+connected on real hardware (below). The cluster is currently out of service, so no
 further hardware pass is possible.
 
-CI runs `:app:testDebugUnitTest :app:assembleDebug` with two workers and asserts
-the merged manifest's permission set **exactly**, alongside the BLE and
-`POST_NOTIFICATIONS` permissions;
-`ANSWER_PHONE_CALLS` and `CALL_PHONE` stay absent. The app has been installed
+CI runs `:app:detekt :app:lintDebug :app:verifyRoborazziDebug
+:app:assembleDebug` and asserts the merged manifest's permission set
+**exactly**, alongside the BLE and `POST_NOTIFICATIONS` permissions;
+`CALL_PHONE` stays absent (`ANSWER_PHONE_CALLS` is present by design, for the
+cluster's accept/reject call buttons). The app has been installed
 and driven on a real device many times — which is how the Overview/Log tab swap,
 an unreachable Ride Mode toggle, and a log sink that discarded every session
 were all found. None of them were visible to any test.
 
 ### Connected, and what that changed
 
-A Bluetooth connection to the owner's own Ntorq 125 happened on 2026-10-13, and
-it corrected more assumptions than it confirmed:
+A Bluetooth connection to a real Ntorq 125 corrected more assumptions
+than it confirmed:
 
 - **The cluster advertises no service UUID.** A scan filtered on the documented
   UUID finds nothing. It has to be found by name.
@@ -145,7 +148,7 @@ it corrected more assumptions than it confirmed:
 - **The transcribed frame table is partly wrong.** `0x16` arrives nearly as often
   as the speedometer and is not in it; `0x19` is listed and never arrives.
 - **Multi-byte fields were read little-endian** while the cluster sends
-  big-endian. The odometer read 278,733 km on a bike ridden 16,593 km.
+  big-endian. The odometer read ~279,000 km on a bike ridden ~16,600 km.
 - **Navigation mirroring had never sent a frame.** The bridge was handed a null
   instruction on every frame, and the UI strip read a different flow, so it
   *looked* end-to-end on the phone while having never once run over BLE.
@@ -153,10 +156,9 @@ it corrected more assumptions than it confirmed:
 Every one of those produced a screen that looked right. That is the argument for
 reading the raw bytes rather than trusting the display.
 
-Still unconfirmed: the cluster's own text placement/scrolling across the 10- and
-12-character rows, and caller ID/SMS end to end. The rider-name packet ID is
-now settled (`0x5B 0x52`, verified three ways); how the cluster renders the
-17-byte payload is not.
+Still unconfirmed: caller ID/SMS end to end, wrap/scroll behaviour of text
+longer than the 12-character line 2, and how the cluster renders the 17-byte
+rider-name payload (its packet ID `0x5B 0x52` is settled, verified three ways).
 
 ### Defaults, and why each obvious-looking default is wrong
 
@@ -252,7 +254,7 @@ Two observations documented by the simulator project:
 
 There is also an **in-repo bridge** for this app's Ntorq driver:
 `tools/ntorq-bridge.py` talks to a controller over `ws://127.0.0.1:8766`,
-advertises `TVSBT800450` with no service UUID, emits the preserved-log cadence
+advertises `TVSBT000000` with no service UUID, emits the preserved-log cadence
 (nine all-zero frames at link-up, then six identity frames about 2 s apart), and
 decodes the app's outbound writes. Connect to it from the app's Scan screen
 (default “Only SmartXonnect” off). It is a development aid for app-level checks,
@@ -329,20 +331,14 @@ cluster.
 
 ## Build
 
-Builds are CI-only on this machine — CI is the compiler. A push runs the same
-two-worker invocation a local build would use:
-
-```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug \
-  --no-daemon --max-workers=2 --no-parallel
-```
-
-The 2-core budget is passed on the command line, not committed to
-`gradle.properties` (which would also throttle CI); see [AGENTS.md](AGENTS.md)
-and [BUILD.md](docs/BUILD.md). CI (`.github/workflows/android.yml`, *Build, test
-and release*) runs the tests and asserts the merged permission set **exactly**
-(`CALL_PHONE` stays absent). Every run attaches the APK as an artifact. A GitHub
-Release is published only through the release flow in
+Builds are CI-only on this machine — CI is the compiler. A push runs
+`:app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleDebug`
+in `.github/workflows/android.yml` (*Build, test and release*), asserts the
+merged permission set **exactly** (`CALL_PHONE` stays absent), and attaches
+the APK as an artifact. The 2-core laptop budget lives only in the
+local-fallback commands in [BUILD.md](docs/BUILD.md), never in
+`gradle.properties` (which would also throttle CI). A GitHub Release is
+published only through the release flow in
 [docs/RELEASING.md](docs/RELEASING.md).
 
 ---
@@ -352,14 +348,14 @@ Release is published only through the release flow in
 | File | Contents |
 | :--- | :--- |
 | [docs/SCOPE.md](docs/SCOPE.md) | what this project is and deliberately is not |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | the BLE protocol, with per-fact provenance |
+| `docs/PROTOCOL.md` (local-only, not committed) | the BLE protocol, with per-fact provenance |
 | [docs/NAVIGATION.md](docs/NAVIGATION.md) | navigation architecture, pictogram tables, cluster display zones |
 | [docs/UI_REFERENCE.md](docs/UI_REFERENCE.md) | which apps the UI draws on, and privacy rules |
 | [docs/BUILD.md](docs/BUILD.md) | prerequisites, CI-first build, CPU budget, gotchas |
 | [docs/RELEASING.md](docs/RELEASING.md) | how to cut a release: two clicks, the changelog draft, checks, fallbacks |
 | [docs/CAPTURE.md](docs/CAPTURE.md) | what still needs a scooter, and how to get it |
 | [docs/SIMULATOR.md](docs/SIMULATOR.md) | Jupiter and Ntorq bridges, no hardware required |
-| [docs/FORUM_POSTS.md](docs/FORUM_POSTS.md) | draft posts and community caveats |
+| `docs/FORUM_POSTS.md` (local-only, not committed) | draft posts and community caveats |
 | [CHANGELOG.md](CHANGELOG.md) | release highlights |
 | [research/SOURCES.md](research/SOURCES.md) | every source, and what it contributed |
 | [AGENTS.md](AGENTS.md) | working rules for agents on this repo |

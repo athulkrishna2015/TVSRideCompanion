@@ -130,18 +130,18 @@ class JupiterFrameTest {
 
     @Test
     fun `caller sequence is number, country code, name`() {
-        val frames = ClusterFrames.callerFrames("9876543210", "91", "Example Rider")
+        val frames = ClusterFrames.callerFrames("0000000000", "91", "Example Rider")
         assertEquals(3, frames.size)
         assertEquals(listOf(1, 3, 2), frames.map { it[2].toInt() and 0xFF })
         assertEquals(21, frames[0].size)
         assertEquals(0x43, frames[0][1].toInt() and 0xFF)
-        assertEquals("9876543210", String(frames[0], 3, 10, Charsets.UTF_8))
+        assertEquals("0000000000", String(frames[0], 3, 10, Charsets.UTF_8))
         assertEquals(0xFF.toByte(), frames[0][20])
     }
 
     @Test
     fun `caller sequence omits empty name but keeps number and country`() {
-        val frames = ClusterFrames.callerFrames("9876543210", null, "")
+        val frames = ClusterFrames.callerFrames("0000000000", null, "")
         assertEquals(1, frames.size)
         assertEquals(1, frames[0][2].toInt() and 0xFF)
     }

@@ -503,35 +503,35 @@ class PacketBuilderPinTest {
 
     @Test
     fun `rider name full frame`() {
-        // "Zaib" = 5A 61 69 62.
-        assertArrayEquals(hex("5B 52 5A 61 69 62 00*13 FF"), PacketBuilder.riderName("Zaib"))
+        // "Test" = 54 65 73 74.
+        assertArrayEquals(hex("5B 52 54 65 73 74 00*13 FF"), PacketBuilder.riderName("Test"))
     }
 
     @Test
     fun `caller info with a name matches official app by sending name only`() {
         assertArrayEquals(
-            hex("5B 43 41 61 72 61 76 00*12 FF"),
-            PacketBuilder.callerInfo("+919876543210", "Aarav"),
+            hex("5B 43 52 69 64 65 72 00*12 FF"),
+            PacketBuilder.callerInfo("+910000000000", "Rider"),
         )
     }
 
     @Test
     fun `caller info without a name is the bare number`() {
-        // "+919876543210" = 2B 39 31 39 38 37 36 35 34 33 32 31 30 (13 bytes).
-        val expected = hex("5B 43 2B 39 31 39 38 37 36 35 34 33 32 31 30 00*4 FF")
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", null))
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", ""))
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", "   "))
+        // "+910000000000" = 2B 39 31 30 30 30 30 30 30 30 30 30 30 (13 bytes).
+        val expected = hex("5B 43 2B 39 31 30 30 30 30 30 30 30 30 30 30 00*4 FF")
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", null))
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", ""))
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", "   "))
     }
 
     @Test
     fun `caller info does not encode the call state`() {
         // Pins existing behaviour: every state value gives the same bytes.
-        val expected = hex("5B 43 2B 39 31 39 38 37 36 35 34 33 32 31 30 00*4 FF")
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", null, Command.CALL_RINGING))
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", null, Command.CALL_ACCEPTED))
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", null, Command.CALL_ENDED))
-        assertArrayEquals(expected, PacketBuilder.callerInfo("+919876543210", null, Command.CALL_IDLE))
+        val expected = hex("5B 43 2B 39 31 30 30 30 30 30 30 30 30 30 30 00*4 FF")
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", null, Command.CALL_RINGING))
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", null, Command.CALL_ACCEPTED))
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", null, Command.CALL_ENDED))
+        assertArrayEquals(expected, PacketBuilder.callerInfo("+910000000000", null, Command.CALL_IDLE))
     }
 
     // ---- legacy mobile-data frame ----------------------------------------

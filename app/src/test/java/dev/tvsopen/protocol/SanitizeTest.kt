@@ -53,7 +53,7 @@ class SanitizeTest {
     fun `a phone number keeps its plus`() {
         // Dropping '+' turns an international number into a local one, which
         // is precisely wrong for caller ID.
-        assertEquals("+919876543210", s("+919876543210"))
+        assertEquals("+910000000000", s("+910000000000"))
     }
 
     @Test
@@ -95,17 +95,17 @@ class SanitizeTest {
         assertEquals(0x4C.toByte(), row[1])
         assertEquals(0xFF.toByte(), row[19])
 
-        val caller = PacketBuilder.callerInfo("+919876543210", "Aarav")
+        val caller = PacketBuilder.callerInfo("+910000000000", "Rider")
         assertEquals(20, caller.size)
         assertEquals(0x43.toByte(), caller[1])          // OutboundId.CALLER
-        assertEquals("Aarav", textOf(caller)) // TVS Connect sends contact name only.
+        assertEquals("Rider", textOf(caller)) // TVS Connect sends contact name only.
         assertEquals(0xFF.toByte(), caller[19])
     }
 
     @Test
     fun `caller info falls back to the number when there is no name`() {
-        val bare = textOf(PacketBuilder.callerInfo("+919876543210", null))
-        assertEquals("+919876543210", bare)
+        val bare = textOf(PacketBuilder.callerInfo("+910000000000", null))
+        assertEquals("+910000000000", bare)
     }
 
     @Test

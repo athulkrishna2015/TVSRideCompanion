@@ -12,7 +12,7 @@
 # pasting an excerpt into an issue or commit. Never `git add` the raw file.
 set -euo pipefail
 
-OUT="${1:-$HOME/ntorq-capture/device/session-$(date +%Y%m%d-%H%M%S).log}"
+OUT="${1:-$HOME/tvsride-captures/session-$(date +%Y%m%d-%H%M%S).log}"
 ADB="${ADB:-adb}"
 
 "$ADB" get-state >/dev/null

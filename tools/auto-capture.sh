@@ -100,7 +100,7 @@ if [ -z "$member" ]; then
   say "falling back to full extract for manual inspection"
   # A bugreport contains accounts, Wi-Fi credentials and notification text.
   # Never unpack it inside the repository where `git add -f` can pick it up.
-  fallback="$HOME/ntorq-capture/bugreport-$STAMP"
+  fallback="$HOME/tvsride-captures/bugreport-$STAMP"
   unzip -o -q "$zip" -d "$fallback" || exit 2
   say "PRIVATE: extracted to $fallback (do not commit or share)"
   exit 2

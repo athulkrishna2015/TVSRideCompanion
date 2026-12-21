@@ -29,6 +29,7 @@ release-notes tag prev apk:
         > "$changes" 2>/dev/null \
       || "${cliff[@]}" --offline > "$changes"
     python3 tools/release-notes.py --tag "{{tag}}" --prev "{{prev}}" \
+        --signer-sha256 "${SIGNER_SHA256:-089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030}" \
         --changes "$changes" --apk "{{apk}}"
 
 # Show what the Prepare release workflow would write (version bump and

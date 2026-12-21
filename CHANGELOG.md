@@ -1,7 +1,7 @@
 # Changelog
 
 Highlights only. Protocol evidence and open questions live in
-[docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/NAVIGATION.md](docs/NAVIGATION.md)
+`docs/PROTOCOL.md` (local-only), [docs/NAVIGATION.md](docs/NAVIGATION.md)
 and [docs/CAPTURE.md](docs/CAPTURE.md).
 
 Each section becomes the top of its GitHub Release, so from v4.1.1 on it has
@@ -599,7 +599,7 @@ First release carrying the v0.2.x work below.
   app-scoped `adb pull` route still works. Log and JSON exports are redacted
   (MAC, nav text, call/message details, rider name, coordinates).
 - Development: `tools/ntorq-bridge.py` is a local Ntorq bridge on
-  `ws://127.0.0.1:8766` (`TVSBT800450`, no service UUID) — an app-level aid,
+  `ws://127.0.0.1:8766` (`TVSBT000000`, no service UUID) — an app-level aid,
   not hardware verification. Outbound nav byte order remains UNVERIFIED.
 - No TVS account/server; `INTERNET` is only for fixed-host map tiles, search and
   routing.

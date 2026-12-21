@@ -24,12 +24,12 @@ class RiderNameFrameTest {
 
     @Test
     fun `rider name is a 20-byte 5B 52 frame`() {
-        val f = PacketBuilder.riderName("Aarav")
+        val f = PacketBuilder.riderName("Rider")
         assertEquals(20, f.size)
         assertEquals(0x5B, f[0].toInt() and 0xFF)
         assertEquals(0x52, f[1].toInt() and 0xFF)
         assertEquals(0xFF, f[19].toInt() and 0xFF)
-        assertEquals("Aarav", String(f.copyOfRange(2, 2 + 5), Charsets.UTF_8))
+        assertEquals("Rider", String(f.copyOfRange(2, 2 + 5), Charsets.UTF_8))
         // Zero padding between the name and the terminator.
         assertTrue(f.copyOfRange(7, 19).all { it == 0.toByte() })
     }
@@ -39,8 +39,8 @@ class RiderNameFrameTest {
         // Same builder, same shape — the greeting is one more 0x5B text row,
         // which is why the ID is the only thing that had to be verified.
         assertArrayEquals(
-            PacketBuilder.textRow(OutboundId.RIDER_NAME, "Aarav"),
-            PacketBuilder.riderName("Aarav"),
+            PacketBuilder.textRow(OutboundId.RIDER_NAME, "Rider"),
+            PacketBuilder.riderName("Rider"),
         )
     }
 
@@ -62,7 +62,7 @@ class RiderNameFrameTest {
 
     @Test
     fun `driver exposes the greeting when the cluster renders it`() {
-        val f = NtorqDriver().buildRiderName("Aarav")
+        val f = NtorqDriver().buildRiderName("Rider")
         assertEquals(0x52, f!![1].toInt() and 0xFF)
     }
 }

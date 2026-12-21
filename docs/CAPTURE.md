@@ -169,7 +169,7 @@ adb shell settings get global bluetooth_hci_snoop_log_mode   # expect: full
 ### Attempt on 2026-10-12: no capture, and here is why
 
 The owner connected to the scooter with the official TVS Connect app on an
-Android 15 phone (RMX3312, SDK 35) and expected a capture to exist. **It does
+Android 15 test phone (SDK 35) and expected a capture to exist. **It does
 not.** Verified, not assumed:
 
 | Check | Result |
@@ -185,8 +185,8 @@ not.** Verified, not assumed:
 > below: the toggle *was* on, and this device has no root at all.
 
 So HCI snoop logging was never on and nothing was recorded. A second finding
-from the same session: the bonded-device list holds **only** Rockerz 333,
-IBELL and MiTV-AXSO0 — all audio or TV. **No scooter is bonded.** Either the
+from the same session: the bonded-device list holds **no scooter at all** —
+only unrelated peripherals. **No scooter is bonded.** Either the
 official app paired ephemerally, or the bond was cleared afterwards. That is
 worth knowing before reading any capture: if the scooter is not bonded, the
 capture will show a connect with no subsequent bond, which changes how the
@@ -348,7 +348,7 @@ the `persist.*` property is read at init and cannot be set without root. Do not
 treat `dumpsys` and the UI as redundant — here they genuinely disagree.
 
 `dumpsys bluetooth_manager` is not a substitute for the bonding database
-either: it masks the controller address (`XX:XX:XX:XX:27:54`) and exposes no
+either: it masks the controller address (`XX:XX:XX:XX:XX:XX`) and exposes no
 bonded-device list to `shell`.
 
 **4. The decisive test: real traffic, forced flush, still nothing.** Ran our
@@ -427,13 +427,12 @@ The packet layout is **no longer an open question** — `0x5A 0x4E` control and
 service. What remains is whether the Ntorq's **5-inch TFT** behaves the same:
 
 1. Does it accept the control frame at all, or ignore it?
-2. **Character placement — now the key question.** The rider and the manual's
-   rendered strings agree on an asymmetric layout: **10 characters on line 1,
-   12 on line 2**, while the wire payload is 17 bytes. Determine what the
-   cluster actually does with the extra bytes:
-   - send a known 17-character ASCII string and count what appears on each line;
-   - check whether it wraps, scrolls, truncates, or uses only one line;
-   - confirm the maneuver appears on line 1 and the rolling place/ETA on line 2.
+2. **Character placement — settled by live capture (2026-12-16).** The layout
+   is asymmetric: **line 1 has 10 characters and is firmware-rendered**
+   (distance-to-turn integer + pictogram from the `0x4E` control frame);
+   **line 2 has 12** and is where app text goes (`0x5B 0x4F`). What remains
+   open is only how the cluster treats text longer than 12 characters on
+   line 2 — wrap, scroll or truncate.
 3. **Pictogram table.** The official app's table and the Jupiter companion's
    disagree on ids 5, 7, 13, 15, 21, 41 and the roundabout block. If arrows
    render wrong, that is the first suspect — both tables are recorded side by
@@ -485,7 +484,8 @@ Byte 17 of `0x4A` per the Jupiter report. Verify: capture with the byte 0, then
   route origin stay frozen under teleport/restart/re-search attempts), so
   an official-app countdown capture needs real movement. See
   `tools/mock-injector/README.md`.
-- `tools/hci/` — decode helpers for the snoop log.
+- `tools/decode-snoop.py` (+ `tools/make-snoop-fixture.py`) — decode helpers for
+  the snoop log.
 - REA MCP is wired up for APK work: `inspect_android_package`,
   `search_android_classes`, `inspect_android_class`, `inspect_android_method`
   against a later TVS Connect release to diff protocol changes.

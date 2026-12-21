@@ -7,7 +7,7 @@ verification is impossible right now. Two software paths stand in:
 | :--- | :--- | :--- |
 | Tool | `tools/jupiter-bridge.sh` + `tools/jupiter-bench.py` (vendored Scoot sim) | `tools/ntorq-bridge.py` (clean-room, in-repo) |
 | Targets | Scoot/Jupiter byte layout & checksum rules | **This app's** Ntorq driver (`NtorqDriver` / `Keepalive`) and the `docs/PROTOCOL.md` capture |
-| BLE name / discovery | advertises `Jupiter-SIM` + service UUID | advertises `TVSBT800450` with **no service UUID** by default (real Ntorq behaviour) |
+| BLE name / discovery | advertises `Jupiter-SIM` + service UUID | advertises `TVSBT000000` with **no service UUID** by default (real Ntorq behaviour) |
 | WS port | 8765 | 8766 |
 
 **Both are evidence about the app, not about the scooter.** A simulator passing
@@ -46,10 +46,13 @@ path — see the upstream `SAFETY.md`, mirrored under
 | `tools/fetch-scoot-sim.sh` | yes | Mirrors the upstream sim into `research/vendor/scoot-sim/` and builds its venv |
 | `tools/jupiter-bridge.sh` | yes | Runs the bridge (fake cluster radio) |
 | `tools/jupiter-bench.py` | yes | Emits scripted telemetry, decodes what the app sends back |
-| `research/vendor/scoot-sim/` | **no** | Upstream simulator source: engine, virtual cluster UI, bridge, spec |
+| `research/vendor/scoot-sim/` | **yes (vendored exception)** | Upstream simulator source: engine, virtual cluster UI, bridge, spec |
 
-`research/vendor/` is gitignored because the upstream repository has no licence
-file. The fetch script is the reproducible way to restore it.
+`research/vendor/` is otherwise gitignored, with one deliberate exception:
+the Scoot simulator is vendored and attributed
+(`research/vendor/scoot-sim/NOTICE.md`) rather than silently republished,
+since upstream has no licence file. The fetch script refreshes it and sets
+up the bridge venv.
 
 ## Run it
 
@@ -146,7 +149,7 @@ phone app  --BLE GATT-->  ntorq-bridge.py  --WebSocket-->  controller/script
 
 ### Fidelity
 
-- **Discovery:** advertises as `TVSBT800450` with **no service UUID** by default,
+- **Discovery:** advertises as `TVSBT000000` with **no service UUID** by default,
   matching the measured Ntorq behaviour (`docs/PROTOCOL.md` §4b) — the app must
   find it by name. `--advertise-uuid` is an unfaithful convenience that lets the
   "Only SmartXonnect" filter see it.
@@ -189,7 +192,7 @@ $PY tools/ntorq-bridge.py --ws-only --ignition
 ```
 
 With the bridge running and ignition on, scan in the app (default “Only
-SmartXonnect” off) for **`TVSBT800450`** and connect. The WS controller listens
+SmartXonnect” off) for **`TVSBT000000`** and connect. The WS controller listens
 on `ws://127.0.0.1:8766` by default: send `{"t":"ctl","ignition":true,"cruise":40,"fuel":5,"odo":123.4,"resetTrip":true,"music":3}` to drive state; binary 20-byte
 messages are injected straight to the phone.
 

@@ -3,12 +3,12 @@
 Device-side injector that replays a GPX track into Android's `gps` test
 provider **with speed and bearing**, for capture work against third-party
 apps on a scooter-less bench. Built 2026-12-17 during the official-app
-capture round 2 (`live-captures/2026-12-16/official-capture-r2/`).
+capture round 2 (a local (gitignored) capture directory).
 
 ## Why
 
 `cmd location providers set-test-provider-location` accepts only
-`--location` and `--accuracy` on this build (Android 14, Realme): every
+`--location` and `--accuracy` on this build (Android 14): every
 `--speed`/`--bearing` spelling is rejected as an unknown option, so fixes
 pushed that way always carry speed 0. This injector sets full `Location`
 objects through the hidden `ILocationManager.setTestProviderLocation`
@@ -25,7 +25,7 @@ adb shell appops set 2000 android:mock_location allow
 
 # compile (d8 in older build-tools rejects class files newer than v52,
 # hence --release 8)
-javac --release 8 -cp ~/Android/Sdk/platforms/android-34/android.jar \
+javac --release 8 -cp $ANDROID_HOME/platforms/android-34/android.jar \
     -d classes Inject.java
 <build-tools>/d8 --output dexout classes/Inject.class
 (cd dexout && zip ../inject.jar classes.dex)
@@ -63,7 +63,7 @@ Verify with `adb shell dumpsys location`: the gps line should show
 - stdin is not forwarded through `adb shell app_process`, which is why
   the fix list is a file the Java side reads and sleeps over, not a pipe.
 
-## What it proved (2026-12-17, RMX3312)
+## What it proved (2026-12-17, test phone)
 
 - **Google Maps follows these fixes.** Blue dot and bearing cone track
   the replayed route along the roads.
@@ -84,12 +84,12 @@ Verify with `adb shell dumpsys location`: the gps line should show
 - **GPX Mock Location (`su.mya.mocklock` 0.2.3) does not rescue this:**
   pulled from the tablet and installed on the phone, its picker returns
   both GPX variants tried but its parser fails with the identical
-  `Unexpected token (position:TEXT DtbsxbUYAEItejIQ...@1:37)` — the
+  `Unexpected token (position:TEXT ...@1:37)` — the
   stream it reads is not the file picked (same token for two different
   files; the files are byte-identical on device, md5-verified). It
   worked on the tablet against Google Maps (2026-12-13), so this is a
   device/DocumentsUI-specific failure, not a format problem.
-- **Tablet (SM-T220, Android 14 / OneUI): mock works, with two conditions**
+- **Tablet (Android 14): mock works, with two conditions**
   (2026-12-17, v4.1.8 smoke test). With `mock_location_app` still set to
   `su.mya.mocklock`, the shell injector's test provider was removed ~1 s
   after fix #1 once a location client started — fix #2 then fails with
@@ -102,7 +102,7 @@ Verify with `adb shell dumpsys location`: the gps line should show
   tablet did **not** stop Maps notifications: across 45 s dark, fresh
   "nav step mirrored" events kept arriving in our listener and the
   countdown kept decreasing — the lockscreen behaviour reported on the
-  phone (RMX3312) did not reproduce here.
+  test phone did not reproduce here.
 
 ## Byte 14 of the nav control frame (round-2 finding)
 

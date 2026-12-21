@@ -25,5 +25,6 @@ when you work there. Read it before editing that package.
 - **Pin behaviour with a test before changing the code under it.**
 - **Known bugs that need hardware or an owner decision** are listed in
   `docs/KNOWN_ISSUES.md`. Do not fix them in passing.
-- Test and build: `./gradlew :app:testDebugUnitTest :app:assembleDebug`, with
-  the flags and the where-to-run rules from `AGENTS.md`.
+- Test and build: CI runs `:app:detekt :app:lintDebug
+  :app:verifyRoborazziDebug :app:assembleDebug`; see `AGENTS.md` for the
+  where-to-run rules (no local Gradle).

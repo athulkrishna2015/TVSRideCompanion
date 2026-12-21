@@ -351,11 +351,11 @@ class KeepaliveAndClusterFramesPinTest {
 
     @Test
     fun `caller frames with a long name are three 21-byte frames, name cut at seventeen`() {
-        val frames = ClusterFrames.callerFrames("9876543210", "+91", "Bartholomew Fitzgerald-Smythe")
+        val frames = ClusterFrames.callerFrames("0000000000", "+91", "Example Ridername Long")
         assertEquals(3, frames.size)
-        // Sub 01: "9876543210".
+        // Sub 01: "0000000000".
         assertArrayEquals(
-            hex("5B 43 01 39 38 37 36 35 34 33 32 31 30 00*7 FF"),
+            hex("5B 43 01 30 30 30 30 30 30 30 30 30 30 00*7 FF"),
             frames[0],
         )
         // Sub 03: "+91".
@@ -363,9 +363,9 @@ class KeepaliveAndClusterFramesPinTest {
             hex("5B 43 03 2B 39 31 00*14 FF"),
             frames[1],
         )
-        // Sub 02: "Bartholomew Fitzg".
+        // Sub 02: "Example Ridername".
         assertArrayEquals(
-            hex("5B 43 02 42 61 72 74 68 6F 6C 6F 6D 65 77 20 46 69 74 7A 67 FF"),
+            hex("5B 43 02 45 78 61 6D 70 6C 65 20 52 69 64 65 72 6E 61 6D 65 FF"),
             frames[2],
         )
     }
@@ -373,12 +373,12 @@ class KeepaliveAndClusterFramesPinTest {
     @Test
     fun `jupiter driver caller frames are the same three frames`() {
         val frames = JupiterDriver(VehicleModel.JUPITER_125)
-            .buildCallerFrames("9876543210", "+91", "Bartholomew Fitzgerald-Smythe")
+            .buildCallerFrames("0000000000", "+91", "Example Ridername Long")
         assertEquals(3, frames.size)
-        assertArrayEquals(hex("5B 43 01 39 38 37 36 35 34 33 32 31 30 00*7 FF"), frames[0])
+        assertArrayEquals(hex("5B 43 01 30 30 30 30 30 30 30 30 30 30 00*7 FF"), frames[0])
         assertArrayEquals(hex("5B 43 03 2B 39 31 00*14 FF"), frames[1])
         assertArrayEquals(
-            hex("5B 43 02 42 61 72 74 68 6F 6C 6F 6D 65 77 20 46 69 74 7A 67 FF"),
+            hex("5B 43 02 45 78 61 6D 70 6C 65 20 52 69 64 65 72 6E 61 6D 65 FF"),
             frames[2],
         )
     }

@@ -16,7 +16,7 @@ stays a verbatim upstream mirror.
 Ntorq fidelity notes (docs/PROTOCOL.md §4b):
   * The real cluster advertises NO service UUID — discovery happens by
     name only. Default advertisement therefore carries a local name
-    (default "TVSBT800450") and no UUID; pass --advertise-uuid to make
+    (default "TVSBT000000") and no UUID; pass --advertise-uuid to make
     the "Only SmartXonnect" scan filter able to see it (unfaithful
     convenience mode).
   * Telemetry flows only with ignition ON (ctl JSON or --ignition).
@@ -1033,8 +1033,8 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8766,
                     help="WebSocket port (default 8766; Jupiter bridge uses 8765)")
-    ap.add_argument("--name", default="TVSBT800450",
-                    help="advertised local name, matched by the app's TVSBT… scan (default TVSBT800450)")
+    ap.add_argument("--name", default="TVSBT000000",
+                    help="advertised local name, matched by the app's TVSBT… scan (default TVSBT000000)")
     ap.add_argument("--advertise-uuid", action="store_true",
                     help="include the SmartXonnect service UUID in the advertisement "
                          "(UNFAITHFUL: the real cluster does not; use only if you want the "
@@ -1047,7 +1047,7 @@ def main() -> None:
                     help="also emit 0x19 (the real cluster never sent it)")
     ap.add_argument("--no-16", action="store_true",
                     help="do not emit 0x16 (real clusters send it constantly)")
-    ap.add_argument("--address", default="02:1A:7F:00:42:01",
+    ap.add_argument("--address", default="02:00:00:00:00:01",
                     help="fake cluster address for the 0x42 frame")
     ap.add_argument("--ws-only", action="store_true",
                     help="skip BLE (controller/decoder testing only)")

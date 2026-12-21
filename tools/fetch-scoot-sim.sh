@@ -2,10 +2,9 @@
 # Mirror the Scoot simulator sources into research/vendor/scoot-sim/ and set up
 # the Python bits the BLE bridge needs.
 #
-# Why local-only: the upstream repository (sudo-Mystic/Scoot-releases) has no
-# licence file, so the simulator code is kept out of this repository's history
-# exactly like research/vendor/ generally (see .gitignore). This script is the
-# reproducible way to get it back on a fresh machine.
+# The sim is vendored deliberately (see the .gitignore exception and
+# research/vendor/scoot-sim/NOTICE.md); this script refreshes it from upstream
+# (sudo-Mystic/Scoot-releases) and sets up the bridge venv on a fresh machine.
 #
 # Usage: tools/fetch-scoot-sim.sh [--bridge-only]
 set -euo pipefail

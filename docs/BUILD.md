@@ -6,14 +6,15 @@
 holding `TVSRide-v<version>-<sha>.apk`. Published versions also attach
 `TVSRide-v<version>.apk` and `SHA256SUMS` to their
 [GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest).
-It has been installed and driven on a real phone, and the owner's Ntorq 125 was
-connected on 2026-10-13; the cluster is currently out of service.
+It has been installed and driven on a real phone and connected to a real
+cluster; the scooter is currently out of service.
 
 The merged manifest declares `android.permission.INTERNET` **deliberately** for
 embedded map tiles, place search and routing (fixed hosts only). CI asserts it
 is present, along with `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` and
-`POST_NOTIFICATIONS`, and asserts `ANSWER_PHONE_CALLS` and `CALL_PHONE` remain
-absent. There is **no TVS account, no TVS server and no telemetry upload** —
+`POST_NOTIFICATIONS`, and asserts `CALL_PHONE` remains absent
+(`ANSWER_PHONE_CALLS` is present by design, for the cluster's accept/reject
+call buttons). There is **no TVS account, no TVS server and no telemetry upload** —
 the no-TVS-contact guarantee is a code property, not a manifest rule.
 
 ## Prerequisites
@@ -22,8 +23,8 @@ the no-TVS-contact guarantee is a code property, not a manifest rule.
 | --- | --- | --- |
 | JDK 17-21 | yes | **JDK 26 fails** — AGP 8.7.3 rejects it |
 | Android SDK | yes | platform **34**, build-tools 34.0.0 |
-| Gradle 8.11.1 | yes | wrapper committed; distribution at `/mnt/0946E88701BE265B/tools/` |
-| `ANDROID_HOME` | yes | `~/Android/Sdk` here |
+| Gradle 8.11.1 | yes | wrapper committed; the wrapper downloads its distribution |
+| `ANDROID_HOME` | yes | `$ANDROID_HOME` (platform 34 installed) |
 
 JDK 21.0.2 was installed via `mise install java@21`. `compileSdk`/`targetSdk`
 are pinned to **34** — that is the platform installed locally, and the
@@ -44,9 +45,10 @@ gh run download <run-id> -n apk -D /tmp/apk
 adb install -r /tmp/apk/TVSRide-v*.apk
 ```
 
-CI runs `:app:testDebugUnitTest :app:assembleDebug --max-workers=2
---no-parallel --no-daemon`. A full cycle is about 90 seconds and costs the
-laptop nothing. Do **not** run Gradle locally, not even to check one file.
+CI runs `:app:detekt :app:lintDebug :app:verifyRoborazziDebug
+:app:assembleDebug` (the Roborazzi verification also runs the unit-test
+suite). A full cycle is a few minutes and costs the laptop nothing. Do
+**not** run Gradle locally, not even to check one file.
 
 ## CPU budget (if a local build is ever unavoidable)
 
@@ -56,8 +58,8 @@ a committed `workers.max`/`daemon=false` would also throttle CI. Pass it on
 every invocation, and pin the forked daemon immediately:
 
 ```bash
-export JAVA_HOME=~/.local/share/mise/installs/java/21.0.2
-export ANDROID_HOME=~/Android/Sdk
+export JAVA_HOME=<jdk21-home>          # e.g. a mise/java-21 install
+export ANDROID_HOME=$HOME/Android/Sdk
 setsid nohup nice -n 15 taskset -c 0,1 \
   ./gradlew :app:testDebugUnitTest :app:assembleDebug \
   --no-daemon --max-workers=2 --no-parallel \
