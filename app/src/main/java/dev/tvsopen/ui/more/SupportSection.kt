@@ -8,10 +8,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +60,9 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
     }
     if (showWidget) {
         AlertDialog(
+            // Near-full-width dialog so the QR codes fill the page instead
+            // of floating small in a narrow card.
+            modifier = Modifier.fillMaxWidth(0.95f),
             onDismissRequest = { showWidget = false },
             title = { Text(stringResource(R.string.more_support_title)) },
             text = {
@@ -142,13 +145,18 @@ private fun SupportQr(@DrawableRes drawable: Int, labelRes: Int) {
         Image(
             painter = painterResource(drawable),
             contentDescription = label,
-            modifier = Modifier.width(180.dp).height(220.dp),
+            // Full dialog width at the QR cards' portrait aspect, so the
+            // codes are scannable at a glance instead of thumbnail-sized.
+            modifier = Modifier.fillMaxWidth().aspectRatio(SUPPORT_QR_ASPECT),
         )
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 private const val GITHUB_SPONSORS_URL = "https://github.com/sponsors/athulkrishna2015"
+
+/** Portrait aspect (w/h ≈ 0.72) shared by the three bundled QR card images. */
+private const val SUPPORT_QR_ASPECT = 0.72f
 
 private fun openKofiPage(ctx: Context) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KofiWidget.PAGE_URL))) }
