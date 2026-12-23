@@ -513,11 +513,11 @@ internal class MapNavViewModel(
         while (result == null && ends.size >= 2 && journeyLeg < routeLegBase + ends.lastIndex) {
             val stop = _state.value.stops.getOrNull(journeyLeg)
             val legEnd = ends[journeyLeg - routeLegBase]
-            val arrived = stop != null && journeyLeg >= legsCompleted &&
+            if (stop != null && journeyLeg >= legsCompleted &&
                 p.alongM >= legEnd - STOP_ARRIVE_BEFORE_M &&
                 p.alongM <= legEnd + STOP_ARRIVE_AFTER_M &&
                 distanceM(at, stop.at) <= STOP_NEAR_M
-            if (arrived && stop != null) {
+            ) {
                 legsCompleted = journeyLeg + 1
                 setStatus(NavStatus.Navigating(currentTargetLabelNow()))
                 result = NavProgress(
