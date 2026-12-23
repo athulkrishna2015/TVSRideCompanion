@@ -89,6 +89,15 @@ class RidePrefs private constructor(private val ctx: Context) {
         get() = sp.getBoolean(KEY_ONLY_SMART_XONNECT, false)
         set(value) { sp.edit().putBoolean(KEY_ONLY_SMART_XONNECT, value).apply() }
 
+    /**
+     * In-app map night dimming. Independent of the app theme by design:
+     * the rider may run the app light but want the map dark at night (or
+     * the reverse), and the toggle lives on the map itself.
+     */
+    var mapDarkMode: Boolean
+        get() = sp.getBoolean(KEY_MAP_DARK_MODE, false)
+        set(value) { sp.edit().putBoolean(KEY_MAP_DARK_MODE, value).apply() }
+
     private val _navigationMirroring =
         MutableStateFlow(sp.getBoolean(KEY_NAVIGATION_MIRRORING, true))
 
@@ -366,6 +375,7 @@ class RidePrefs private constructor(private val ctx: Context) {
         private const val KEY_RIDER_NAME = "rider_name"
         private const val KEY_LAST_NAV_EVENT_ID = "last_nav_target_event_id"
         private const val KEY_ONLY_SMART_XONNECT = "only_smart_xonnect"
+        private const val KEY_MAP_DARK_MODE = "map_dark_mode"
         private const val KEY_NAVIGATION_MIRRORING = "navigation_mirroring"
         private const val KEY_MIRROR_PHONE_CALLS = "mirror_phone_calls"
         private const val KEY_MIRROR_MESSAGES = "mirror_messages"

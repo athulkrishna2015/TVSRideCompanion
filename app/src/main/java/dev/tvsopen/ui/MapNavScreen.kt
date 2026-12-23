@@ -23,6 +23,7 @@ import android.net.Uri
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -84,6 +86,7 @@ import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.nav.maps.LatLon
 import dev.tvsopen.nav.maps.OsmLinks
 import dev.tvsopen.nav.maps.RouteData
+import dev.tvsopen.prefs.RidePrefs
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -126,6 +129,9 @@ private class MapOverlays {
 }
 
 private const val FULL_CIRCLE_DEG = 360f
+
+/** Night-mode scrim over the (always light) OSM tiles; see mapDark below. */
+private const val MAP_DARK_SCRIM_ALPHA = 0.5f
 
 /** Map orientation in [0, FULL_CIRCLE_DEG): 0 is north up, increasing clockwise. */
 private fun normalizeOrientationDeg(deg: Float): Float {
@@ -185,6 +191,16 @@ fun MapNavScreen(
     // pan left it at). Captured when a two-finger rotation gesture ends,
     // set by the rotate menu/compass reset, cleared by recenter.
     var manualOrientation by rememberSaveable { mutableStateOf(Float.NaN) }
+    // North-up lock (the rail's North-up/Heading-up toggle): while on, the
+    // map is forced to 0° every update, overriding heading-up and manual
+    // angles. A two-finger rotate or the rotate menu unlocks it.
+    var northLocked by rememberSaveable { mutableStateOf(false) }
+    // Map night mode, independent of the app theme (persisted in
+    // RidePrefs): a translucent black scrim over the light OSM tiles.
+    // CARTO's dark tiles need an API key, so dimming the tiles we already
+    // cache is the keyless route; the scrim has no pointer handling, so
+    // gestures still reach the map underneath.
+    var mapDark by rememberSaveable { mutableStateOf(RidePrefs.load(ctx).mapDarkMode) }
     var shownOrientation by remember { mutableStateOf(0f) }
     val rotatingRef = remember { BooleanArray(1) }
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
@@ -411,6 +427,7 @@ fun MapNavScreen(
                                 if (sawTwoPointers) {
                                     sawTwoPointers = false
                                     rotatingRef[0] = false
+                                    northLocked = false
                                     thisMap.post { manualOrientation = thisMap.getMapOrientation() }
                                 }
                             }
@@ -549,6 +566,11 @@ fun MapNavScreen(
                 val manual = manualOrientation.takeIf { !it.isNaN() }
                 if (!rotatingRef[0]) {
                     when {
+                        northLocked -> {
+                            if (abs(map.getMapOrientation()) > 0.01f) {
+                                map.setMapOrientation(0f)
+                            }
+                        }
                         manual != null -> {
                             if (abs(map.getMapOrientation() - manual) > 0.01f) {
                                 map.setMapOrientation(manual)
@@ -590,6 +612,17 @@ fun MapNavScreen(
                 if (mapViewRef === map) mapViewRef = null
             },
         )
+
+        // Night-mode scrim (independent of the app theme): dims the light
+        // OSM tiles under the controls. No pointer modifiers, so touches
+        // still land on the MapView beneath.
+        if (mapDark) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = MAP_DARK_SCRIM_ALPHA)),
+            )
+        }
 
         // Top edge: Close / destination-or-search / Menu, then (when
         // relevant) the search card, the status chip and the maneuver banner.
@@ -638,6 +671,7 @@ fun MapNavScreen(
                         DropdownMenuItem(
                             text = { Text("⟲ Rotate map 15°") },
                             onClick = {
+                                northLocked = false
                                 manualOrientation = normalizeOrientationDeg(shownOrientation) - 15f
                                 menuOpen = false
                             },
@@ -645,6 +679,7 @@ fun MapNavScreen(
                         DropdownMenuItem(
                             text = { Text("⟳ Rotate map 15°") },
                             onClick = {
+                                northLocked = false
                                 manualOrientation = normalizeOrientationDeg(shownOrientation) + 15f
                                 menuOpen = false
                             },
@@ -652,7 +687,7 @@ fun MapNavScreen(
                         DropdownMenuItem(
                             text = { Text("Reset map north up") },
                             onClick = {
-                                manualOrientation = 0f
+                                northLocked = true
                                 menuOpen = false
                             },
                         )
@@ -934,6 +969,7 @@ fun MapNavScreen(
                     follow = true
                     // Recenter re-engages auto orientation (heading-up
                     // while navigating): a manual rotation is forgotten.
+                    northLocked = false
                     manualOrientation = Float.NaN
                     userPanningRef[0] = 0
                     val at = state.myLoc
@@ -941,10 +977,35 @@ fun MapNavScreen(
                     if (at != null && map != null) centerProgrammatic(map, at)
                 },
             ) { Text("◎") }
-            // Compass: shows the live map orientation; tap resets to
-            // north-up (locked until recenter re-engages heading-up).
-            OutlinedButton(onClick = { manualOrientation = 0f }) {
+            // Compass: shows the live map orientation; tap locks north-up.
+            OutlinedButton(onClick = { northLocked = true }) {
                 Text("${normalizeOrientationDeg(shownOrientation).toInt()}° N")
+            }
+            // Orientation mode toggle: always north-up vs follow the
+            // heading (heading-up while navigating). A manual two-finger
+            // angle reads as "Manual" until this is tapped.
+            OutlinedButton(onClick = {
+                if (northLocked) {
+                    northLocked = false
+                    manualOrientation = Float.NaN
+                } else {
+                    northLocked = true
+                }
+            }) {
+                Text(
+                    when {
+                        northLocked -> "North-up"
+                        manualOrientation.isNaN() -> "Heading-up"
+                        else -> "Manual"
+                    },
+                )
+            }
+            // Map night mode, independent of the app theme (persisted).
+            OutlinedButton(onClick = {
+                mapDark = !mapDark
+                RidePrefs.load(ctx).mapDarkMode = mapDark
+            }) {
+                Text(if (mapDark) "Dark ✓" else "Dark")
             }
         }
 
