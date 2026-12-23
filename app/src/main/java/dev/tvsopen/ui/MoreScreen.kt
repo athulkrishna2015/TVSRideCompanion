@@ -22,6 +22,7 @@ import dev.tvsopen.ui.more.dataExportSection
 import dev.tvsopen.ui.more.keepAliveSection
 import dev.tvsopen.ui.more.permissionsSection
 import dev.tvsopen.ui.more.ridesSection
+import dev.tvsopen.ui.more.supportSection
 import dev.tvsopen.ui.more.testingSection
 
 /**
@@ -84,6 +85,7 @@ fun MoreScreen(
             onKeepScreenOnChange = onKeepScreenOnChange,
         )
         alertsSection(prefs = prefs, onRequestCallerIdPermissions = onRequestCallerIdPermissions)
+        supportSection()
         aboutSection(onExit = onExit)
         item { Spacer(Modifier.height(8.dp)) }
     }

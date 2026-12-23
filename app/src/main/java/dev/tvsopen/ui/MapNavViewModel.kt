@@ -31,9 +31,11 @@ import dev.tvsopen.nav.maps.PlaceResult
 import dev.tvsopen.nav.maps.RouteData
 import dev.tvsopen.nav.maps.UrlConnectionHttpGet
 import dev.tvsopen.nav.maps.VoiceGuide
+import dev.tvsopen.nav.maps.distanceM
 import dev.tvsopen.nav.maps.offRouteM
 import dev.tvsopen.nav.maps.progressAt
 import dev.tvsopen.prefs.RidePrefs
+import dev.tvsopen.protocol.PictogramId
 import dev.tvsopen.session.HudState
 import dev.tvsopen.ui.app.LocationPermissionPolicy
 import dev.tvsopen.session.Session
@@ -103,6 +105,8 @@ internal sealed class NavStatus(val text: String) {
         override val isAlert get() = true
     }
     data class Found(val label: String) : NavStatus("Found: $label")
+    data class StopAdded(val label: String) : NavStatus("Stop added: $label")
+    data object TooManyStops : NavStatus("Stop limit reached")
     data object Routing : NavStatus("Routing…")
     data class RoutingFailed(val message: String?) : NavStatus("Routing failed: $message") {
         override val isAlert get() = true
@@ -121,6 +125,14 @@ internal data class MapNavUiState(
     val status: NavStatus = NavStatus.WaitingForGps,
     val destination: LatLon? = null,
     val destLabel: String = "",
+    /** Intermediate stops, routed in order before [destination]. */
+    val stops: List<PlaceResult> = emptyList(),
+    /** Journey leg being driven: 0 = towards stops[0] (or the destination). */
+    val currentLeg: Int = 0,
+    /** Last picked place; the screen flies the camera there to preview it. */
+    val previewAt: LatLon? = null,
+    /** Map tap waiting on the navigate-here / add-as-stop choice. */
+    val pinPromptAt: LatLon? = null,
     val searchResults: List<PlaceResult> = emptyList(),
     val recents: List<String> = emptyList(),
     val searchOpen: Boolean = false,
@@ -135,6 +147,15 @@ internal data class MapNavUiState(
     val replacePromptLabel: String? = null,
 ) {
     val route: RouteData? get() = routes.getOrNull(routeIdx)
+
+    /** Label of the place this leg drives to: the current stop, else the destination. */
+    val currentTargetLabel: String get() = stops.getOrNull(currentLeg)?.label ?: destLabel
+
+    /** Coordinates of the place this leg drives to. */
+    val currentTargetAt: LatLon? get() = stops.getOrNull(currentLeg)?.at ?: destination
+
+    /** Stops still ahead, including the current leg's stop when there is one. */
+    val remainingStopCount: Int get() = (stops.size - currentLeg).coerceAtLeast(0)
 
     /**
      * Status chip: always before navigating (search/routing feedback);
@@ -291,6 +312,14 @@ internal class MapNavViewModel(
     private var hintRoute: RouteData? = null
     private var lastAlongM: Double? = null
 
+    // Multi-stop bookkeeping: how many stop legs the rider has completed,
+    // and which journey leg the current route object's leg 0 is. A reroute
+    // refetches only the remaining waypoints, so its legs renumber from
+    // the first unreached stop; routeLegBase translates back to journey
+    // legs for arrival detection and the current-target label.
+    private var legsCompleted = 0
+    private var routeLegBase = 0
+
     // Last fix stamp/speed, for dead-reckoning when fixes stop arriving
     // (screen off, OEM background freeze) — see [progressForTick].
     private var lastFixAtMs: Long? = null
@@ -442,9 +471,13 @@ internal class MapNavViewModel(
             hintRoute = r
             lastAlongM = null
         }
-        val p = progressForTick(r, at)
-        lastAlongM = p.alongM
-        _state.update { it.copy(progress = p) }
+        val progressed = progressForTick(r, at)
+        lastAlongM = progressed.alongM
+        // Reaching an intermediate stop is its own tick: announcing the
+        // bare "Arrive at destination" of the concatenated steps would
+        // tell the rider the ride is over at the first stop.
+        val p = arrivalProgress(r, at, progressed) ?: progressed
+        _state.update { it.copy(progress = p, currentLeg = legsCompleted) }
         hud.update {
             it.copy(
                 active = true,
@@ -460,7 +493,54 @@ internal class MapNavViewModel(
         voice?.maybeAnnounce(p)
         // One reroute at a time: while one is in flight the timer is not
         // fed, so a slow fetch cannot start a second one 10 s later.
-        if (rerouteJob?.isActive != true) checkReroute(at, s.destination, p.offRouteM)
+        if (rerouteJob?.isActive != true) checkReroute(at, p.offRouteM)
+    }
+
+    /**
+     * If this tick reaches the stop at the end of the current leg, advance
+     * the journey leg and return the arrival progress to publish instead;
+     * null when no stop is reached. Reached means the along-route position
+     * crossed the leg end (within a small window each side, so a GPS fix
+     * just past the turn still counts) while actually near the stop, so a
+     * parallel-road projection cannot fake an arrival.
+     */
+    private fun arrivalProgress(route: RouteData, at: LatLon, p: NavProgress): NavProgress? {
+        val ends = route.legEndsM
+        if (ends.size < 2) return null
+        for (j in 0 until ends.lastIndex) {
+            val journeyLeg = routeLegBase + j
+            if (journeyLeg < legsCompleted) continue
+            val stop = _state.value.stops.getOrNull(journeyLeg) ?: continue
+            val legEnd = ends[j]
+            val arrived = p.alongM >= legEnd - STOP_ARRIVE_BEFORE_M &&
+                p.alongM <= legEnd + STOP_ARRIVE_AFTER_M &&
+                distanceM(at, stop.at) <= STOP_NEAR_M
+            if (!arrived) continue
+            legsCompleted = journeyLeg + 1
+            setStatus(NavStatus.Navigating(currentTargetLabelNow()))
+            return NavProgress(
+                instruction = "Arrive at ${stop.label}",
+                street = stop.label,
+                distanceMeters = 0,
+                etaMinutes = p.etaMinutes,
+                pictogram = PictogramId.DESTINATION,
+                remainingMeters = p.remainingMeters,
+                offRouteM = p.offRouteM,
+                alongM = p.alongM,
+            )
+        }
+        return null
+    }
+
+    /** Label of the place the current journey leg drives to, right now. */
+    private fun currentTargetLabelNow(): String =
+        _state.value.stops.getOrNull(legsCompleted)?.label ?: _state.value.destLabel
+
+    /** Waypoints still ahead: unreached stops in order, then the destination. */
+    private fun remainingWaypoints(): List<LatLon> {
+        val s = _state.value
+        val dest = s.destination ?: return emptyList()
+        return s.stops.drop(legsCompleted).map { it.at } + dest
     }
 
     /**
@@ -506,22 +586,26 @@ internal class MapNavViewModel(
         }
     }
 
-    private fun checkReroute(at: LatLon, dest: LatLon?, offRouteM: Double) {
+    private fun checkReroute(at: LatLon, offRouteM: Double) {
         // Parked or crawling in traffic (last fix speed ~0): off-route
         // time does not accumulate, so the rider gets no reroute storm
         // after a long stop off-route.
         val moving = lastSpeedMps > MIN_MOVING_MPS
         when {
-            dest == null -> offRoute.reset()
-            offRoute.shouldReroute(offRouteM, clock(), moving) -> reroute(at, dest)
+            remainingWaypoints().isEmpty() -> offRoute.reset()
+            offRoute.shouldReroute(offRouteM, clock(), moving) -> reroute(at)
         }
     }
 
-    private fun reroute(from: LatLon, to: LatLon) {
+    private fun reroute(from: LatLon) {
         setStatus(NavStatus.Rerouting)
+        // The new route covers only the waypoints still ahead; remember
+        // which journey leg its first leg is, for arrival detection.
+        val base = legsCompleted
+        val waypoints = remainingWaypoints()
         rerouteJob = scope.launch {
             try {
-                val rs = repo.fetchRoutes(from, to)
+                val rs = repo.fetchRoutes(from, waypoints)
                 // The rider may have pressed Stop while the reroute was in
                 // flight; don't resurrect a route they just stopped.
                 if (!_state.value.navigating) return@launch
@@ -530,8 +614,14 @@ internal class MapNavViewModel(
                     return@launch
                 }
                 offRoute.reset()
+                routeLegBase = base
                 _state.update {
-                    it.copy(routes = rs, routeIdx = 0, status = NavStatus.Navigating(it.destLabel))
+                    it.copy(
+                        routes = rs,
+                        routeIdx = 0,
+                        currentLeg = legsCompleted,
+                        status = NavStatus.Navigating(currentTargetLabelNow()),
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -566,11 +656,14 @@ internal class MapNavViewModel(
         liveSearchJob?.cancel()
         offRoute.reset()
         pendingReplace = null
+        legsCompleted = 0
+        routeLegBase = 0
         _state.update {
             it.copy(
                 navigating = false,
                 routes = emptyList(),
                 routeIdx = 0,
+                currentLeg = 0,
                 progress = null,
                 replacePromptLabel = null,
             )
@@ -653,11 +746,90 @@ internal class MapNavViewModel(
         setDestination(label, at)
     }
 
-    /** A map tap drops a pin, except while navigating. Returns whether it was consumed. */
+    /**
+     * A map tap drops a pin, except while navigating. With no destination
+     * yet the pin IS the destination; with one set, the tap waits on the
+     * pin prompt (navigate here vs add as stop) instead of silently
+     * replacing the destination the rider already chose.
+     * Returns whether it was consumed.
+     */
     fun onMapTap(at: LatLon): Boolean {
         if (_state.value.navigating) return false
-        setDestination(DROPPED_PIN, at)
+        if (_state.value.destination == null) {
+            setDestination(DROPPED_PIN, at)
+        } else {
+            _state.update { it.copy(pinPromptAt = at) }
+        }
         return true
+    }
+
+    /** A map long-press always asks what the point is for. Returns whether consumed. */
+    fun onMapLongPress(at: LatLon): Boolean {
+        if (_state.value.navigating) return false
+        _state.update { it.copy(pinPromptAt = at) }
+        return true
+    }
+
+    /** Rider chose the pin as the destination, replacing any previous one. */
+    fun confirmPinAsDestination() {
+        val at = _state.value.pinPromptAt ?: return
+        _state.update { it.copy(pinPromptAt = null) }
+        setDestination(DROPPED_PIN, at)
+    }
+
+    /** Rider chose the pin as an intermediate stop. */
+    fun confirmPinAsStop() {
+        val at = _state.value.pinPromptAt ?: return
+        _state.update { it.copy(pinPromptAt = null) }
+        addStop(DROPPED_PIN, at)
+    }
+
+    /** Rider dismissed the pin prompt; nothing changes. */
+    fun dismissPinPrompt() = _state.update { it.copy(pinPromptAt = null) }
+
+    fun addStopResult(hit: PlaceResult) = addStop(hit.label, hit.at)
+
+    /**
+     * Add an intermediate stop, routed in order before the destination.
+     * Only before navigation starts (a moving route does not change its
+     * waypoints under the rider). Duplicates of an existing stop or of
+     * the destination are refused quietly.
+     */
+    fun addStop(label: String, at: LatLon): Boolean {
+        val s = _state.value
+        if (s.navigating) return false
+        if (s.stops.size >= MAX_STOPS) {
+            setStatus(NavStatus.TooManyStops)
+            return false
+        }
+        if (s.destination != null && distanceM(s.destination, at) < 1.0) return false
+        if (s.stops.any { distanceM(it.at, at) < 1.0 }) return false
+        _state.update { it.copy(stops = s.stops + PlaceResult(label, at), status = NavStatus.StopAdded(label)) }
+        recordRecent(label, at)
+        return true
+    }
+
+    fun removeStop(index: Int) {
+        val s = _state.value
+        if (s.navigating || index !in s.stops.indices) return
+        _state.update { it.copy(stops = s.stops.filterIndexed { i, _ -> i != index }) }
+    }
+
+    /** Move the stop at [index] by [delta] places (+1 towards the destination). */
+    fun moveStop(index: Int, delta: Int) {
+        val s = _state.value
+        val target = index + delta
+        if (s.navigating || index !in s.stops.indices || target !in s.stops.indices) return
+        val moved = s.stops.toMutableList().apply {
+            val stop = removeAt(index)
+            add(target, stop)
+        }
+        _state.update { it.copy(stops = moved) }
+    }
+
+    fun clearStops() {
+        if (_state.value.navigating) return
+        _state.update { it.copy(stops = emptyList()) }
     }
 
     private fun setDestination(label: String, at: LatLon) {
@@ -665,11 +837,16 @@ internal class MapNavViewModel(
             it.copy(
                 destination = at,
                 destLabel = label,
+                previewAt = at,
                 searchResults = emptyList(),
                 searchOpen = false,
                 status = NavStatus.Found(label),
             )
         }
+        recordRecent(label, at)
+    }
+
+    private fun recordRecent(label: String, at: LatLon) {
         // Dropped pins are exploratory taps, not places worth recalling:
         // recording each one flooded Recents with identical labels.
         if (label != DROPPED_PIN) {
@@ -686,9 +863,12 @@ internal class MapNavViewModel(
         if (from == null || to == null) return
         if (s.navigating || startJob?.isActive == true) return
         setStatus(NavStatus.Routing)
+        // Stops route in order between the rider and the destination.
+        val waypoints = s.stops.map { it.at } + to
+        val firstTargetLabel = s.stops.firstOrNull()?.label ?: s.destLabel
         startJob = scope.launch {
             try {
-                val rs = repo.fetchRoutes(from, to)
+                val rs = repo.fetchRoutes(from, waypoints)
                 // NavRepository never returns an empty list (it throws
                 // instead); guard anyway so navigating can't start routeless.
                 if (rs.isEmpty()) {
@@ -696,10 +876,13 @@ internal class MapNavViewModel(
                     return@launch
                 }
                 offRoute.reset()
+                legsCompleted = 0
+                routeLegBase = 0
                 _state.update {
                     it.copy(
                         routes = rs,
                         routeIdx = 0,
+                        currentLeg = 0,
                         navigating = true,
                         searchOpen = false,
                         // Background missing: say so (chip stays up as an
@@ -708,7 +891,7 @@ internal class MapNavViewModel(
                         status = if (backgroundLocationMissing()) {
                             NavStatus.BackgroundLocationNeeded
                         } else {
-                            NavStatus.Navigating(it.destLabel)
+                            NavStatus.Navigating(firstTargetLabel)
                         },
                     )
                 }
@@ -771,6 +954,18 @@ internal class MapNavViewModel(
 
         /** Debounce for live search-as-you-type; one Nominatim hit per pause. */
         const val SEARCH_DEBOUNCE_MS = 600L
+
+        /** Most intermediate stops one route may carry. */
+        const val MAX_STOPS = 8
+
+        /** Arrive at a stop once this close (along-route) before its leg end. */
+        private const val STOP_ARRIVE_BEFORE_M = 40.0
+
+        /** ...and up to this far past it, for a fix that lands after the turn. */
+        private const val STOP_ARRIVE_AFTER_M = 150.0
+
+        /** ...while actually within this distance of the stop itself. */
+        private const val STOP_NEAR_M = 250.0
 
         fun factory(app: Application): ViewModelProvider.Factory = viewModelFactory {
             initializer {

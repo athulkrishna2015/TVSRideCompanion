@@ -87,15 +87,19 @@ class NavRepository(
         return hits
     }
 
+    /** Single-destination route; see the waypoint overload. */
+    suspend fun fetchRoutes(from: LatLon, to: LatLon): List<RouteData> =
+        fetchRoutes(from, listOf(to))
+
     /**
-     * Driving route alternatives from the public OSRM demo server, fastest
-     * first as OSRM returns them. Never empty: a response with no routes is
-     * a failure, not an empty list.
+     * Driving route through [waypoints] in order (intermediate stops first,
+     * final destination last), alternatives fastest first as OSRM returns
+     * them. Never empty: a response with no routes is a failure, not an
+     * empty list.
      */
-    suspend fun fetchRoutes(from: LatLon, to: LatLon): List<RouteData> {
-        val coords = "${from.lon},${from.lat};${to.lon},${to.lat}"
-        val url = "https://router.project-osrm.org/route/v1/driving/$coords" +
-            "?overview=full&geometries=geojson&steps=true&alternatives=true"
+    suspend fun fetchRoutes(from: LatLon, waypoints: List<LatLon>): List<RouteData> {
+        require(waypoints.isNotEmpty()) { "route needs at least one waypoint" }
+        val url = routeUrl(from, waypoints)
         return try {
             call(url, ::parseRoutesJson)
         } catch (e: NavException.Network) {
@@ -144,6 +148,13 @@ class NavRepository(
         currentCoroutineContext().ensureActive()
         throw e
     }
+}
+
+/** One OSRM route URL through [waypoints] in order; pinned by NavRepositoryTest. */
+internal fun routeUrl(from: LatLon, waypoints: List<LatLon>): String {
+    val coords = (listOf(from) + waypoints).joinToString(";") { "${it.lon},${it.lat}" }
+    return "https://router.project-osrm.org/route/v1/driving/$coords" +
+        "?overview=full&geometries=geojson&steps=true&alternatives=true"
 }
 
 /** One Nominatim search URL; pinned byte-for-byte by NavRepositoryTest. */

@@ -118,12 +118,20 @@
     <string name="more_alert_call_type_title">Show call type</string>
     <string name="more_alert_call_type_body">Prefix the caller with Missed or Out when the notification says so.</string>
 
+    <!-- Support (Ko-fi) -->
+    <string name="more_support_title">Support TVSRide</string>
+    <string name="more_support_body">TVSRide is free and open source. If it helps your ride, you can support its development on Ko-fi.</string>
+    <string name="more_support_open">Support on Ko-fi</string>
+    <string name="more_support_page">Open Ko-fi page</string>
+    <string name="more_support_close">Close</string>
+    <string name="more_support_script_note">The button above is Ko-fi\'s widget script; it loads from ko-fi.com only while this is open.</string>
+
     <!-- About, brand, exit -->
     <string name="more_about_title">How it works &amp; privacy</string>
     <string name="more_about_summary">What the app can and cannot do, and where your data stays.</string>
     <string name="more_about_read">Read</string>
     <string name="more_about_ble">This app talks to your TVS instrument cluster over Bluetooth LE directly. There is no TVS account, no cloud and no telemetry upload.</string>
-    <string name="more_about_network">Network access is used only for in-app navigation (map tiles, place search and routing to fixed OpenStreetMap/OSRM hosts). Nothing is sent to TVS.</string>
+    <string name="more_about_network">Network access is used for in-app navigation (map tiles, place search and routing to fixed OpenStreetMap/OSRM hosts) and, only when you open More → Support, for the Ko-fi support widget. Nothing is sent to TVS.</string>
     <string name="more_about_names">Caller and sender names stay on your phone and are rendered as bytes on the cluster. Message text is off by default; when enabled it is clipped to the cluster row and never leaves the device.</string>
     <string name="more_about_logs">Exported logs omit the cluster MAC, street names, call details and coordinates. The Ntorq shows 10 characters on line 1 and 12 on line 2. Caller ID and SMS display are not yet confirmed on real hardware.</string>
     <string name="more_about_close">Close</string>

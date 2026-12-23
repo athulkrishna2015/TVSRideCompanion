@@ -43,6 +43,12 @@ data class RouteData(
     val steps: List<RouteStep>,
     val totalDistanceM: Double,
     val totalDurationS: Double,
+    /**
+     * Along-route distance where each OSRM leg ends (one per waypoint leg;
+     * the last entry is the final destination). Empty for routes built by
+     * hand in tests. Multi-stop arrival detection keys off these.
+     */
+    val legEndsM: List<Double> = emptyList(),
 ) {
     /** Distance along the route of the nearest point to [at] (projection). */
     fun alongM(at: LatLon): Double = alongM(at, hintM = null)
@@ -236,6 +242,7 @@ private fun parseRouteObject(route: JSONObject): RouteData {
     }
 
     val steps = ArrayList<RouteStep>()
+    val legEnds = ArrayList<Double>()
     val legs = route.optJSONArray("legs") ?: throw IllegalArgumentException("no legs in route")
     var along = 0.0
     for (l in 0 until legs.length()) {
@@ -263,6 +270,10 @@ private fun parseRouteObject(route: JSONObject): RouteData {
             steps.add(RouteStep(along, dist, name, pictogram, instruction))
             along += dist
         }
+        // End of this leg: the destination of leg l (a stop, or the final
+        // destination on the last leg), at the summed step distance so it
+        // stays consistent with the steps above.
+        legEnds.add(along)
     }
     require(steps.isNotEmpty()) { "route has no steps" }
 
@@ -272,6 +283,7 @@ private fun parseRouteObject(route: JSONObject): RouteData {
         steps = steps,
         totalDistanceM = route.optDouble("distance", acc),
         totalDurationS = route.optDouble("duration", 0.0),
+        legEndsM = legEnds,
     )
 }
 
@@ -356,4 +368,15 @@ fun progressAt(route: RouteData, alongM: Double): NavProgress {
             alongM = alongM,
         )
     }
+}
+
+/**
+ * Index of the leg containing [alongM] (0 = start to first stop/final).
+ * Routes without leg ends (hand-built fixtures) report leg 0.
+ */
+fun legIndexAt(route: RouteData, alongM: Double): Int {
+    val ends = route.legEndsM
+    if (ends.isEmpty()) return 0
+    val idx = ends.indexOfFirst { alongM < it }
+    return if (idx < 0) ends.lastIndex else idx
 }

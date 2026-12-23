@@ -448,6 +448,33 @@ around the rider's location (`bounded=0`, nothing excluded) plus
 query and once without the trailing (half-typed) word
 (`searchPlacesFuzzy`). At most three requests, only on the empty path.
 
+## In-app map: rotation, multiple stops, preview, OSM editor links
+
+Picking a search result (or a recent, or an external point) flies the camera
+to that place (`previewAt` + `animateTo`) before Start, so the rider can see
+the hit instead of a pin kilometres off-screen.
+
+The map rotates freely: osmdroid's `RotationGestureOverlay` handles the
+two-finger gesture, the orientation it leaves behind becomes the manual
+orientation, and auto behaviour (heading-up while following during
+navigation, untouched orientation otherwise) only resumes from the recenter
+button. The compass pill shows the live orientation and resets north-up.
+A scale bar (`ScaleBarOverlay`) sits bottom-left.
+
+Multiple stops route as OSRM waypoints between the rider and the final
+destination (`fetchRoutes(from, waypoints)`); the parser records where each
+leg ends (`legEndsM`). Add stops from search (**+ Stop**), a map tap once a
+destination is set, or a long-press (the pin prompt chooses navigate-here /
+add-as-stop / add-place-on-OSM), reorder or remove them in the search card,
+and reaching a stop advances the current target with an "Arrive at \<stop\>"
+announcement. Reroutes refetch only the unreached waypoints.
+
+OpenStreetMap account actions are browser links built in `OsmLinks`
+(login, editor centred on a point/area, new note, place page): signing in
+and adding/editing places happen on osm.org, so the app stores no OSM
+credentials. osmdroid's own tile cache already serves revisited areas
+offline; tile *downloading* for travel is not built.
+
 ## What still needs the Ntorq
 
 The frame layouts are proven on the Jupiter and the control/text frames were

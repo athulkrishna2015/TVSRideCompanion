@@ -120,6 +120,24 @@ class MapNavViewModelTest {
     private val okRoute = """{"code":"Ok","routes":[$routeObject]}"""
     private val twoRoutes = """{"code":"Ok","routes":[$routeObject,$routeObject]}"""
 
+    // Start -> mid stop (east), mid stop -> destination (north): two OSRM legs.
+    private val twoLegRoute = """
+        {"code":"Ok","routes":[{
+          "distance":2226.0,"duration":600.0,
+          "geometry":{"type":"LineString","coordinates":[[-0.12,11.0],[-0.11,11.0],[-0.11,11.01]]},
+          "legs":[
+            {"distance":1113.0,"duration":300.0,"steps":[
+              {"distance":1113.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
+              {"distance":0.0,"name":"First St","maneuver":{"type":"arrive","modifier":""}}
+            ]},
+            {"distance":1113.0,"duration":300.0,"steps":[
+              {"distance":0.0,"name":"Second St","maneuver":{"type":"depart","modifier":"straight"}},
+              {"distance":1113.0,"name":"Second St","maneuver":{"type":"turn","modifier":"right"}},
+              {"distance":0.0,"name":"Second St","maneuver":{"type":"arrive","modifier":""}}
+            ]}
+          ]}]}
+    """.trimIndent()
+
     private val start = LatLon(11.0, -0.12)
     private val dest = PlaceResult("Dest", LatLon(11.01, -0.11))
     private val farOff = LatLon(11.02, -0.12) // ~2 km north of the first leg
@@ -273,6 +291,68 @@ class MapNavViewModelTest {
     }
 
     @Test
+    fun `picking a result sets the preview point the map flies to`() {
+        vm.onScreenShown()
+        vm.pickResult(dest)
+        assertEquals(dest.at, state.previewAt)
+        vm.pickRecent("Home|3.5,4.25")
+        assertEquals(LatLon(3.5, 4.25), state.previewAt)
+    }
+
+    @Test
+    fun `stops can be added reordered and removed before start`() {
+        vm.onScreenShown()
+        vm.pickResult(dest)
+        assertTrue(vm.addStopResult(PlaceResult("Mid One", LatLon(11.0, -0.115))))
+        assertEquals("Stop added: Mid One", state.status.text)
+        assertTrue(vm.addStopResult(PlaceResult("Mid Two", LatLon(11.005, -0.11))))
+        assertEquals(
+            listOf("Mid One", "Mid Two"),
+            state.stops.map { it.label },
+        )
+        // Duplicates and the destination itself are refused.
+        assertFalse(vm.addStopResult(PlaceResult("Mid One Again", LatLon(11.0, -0.115))))
+        assertFalse(vm.addStop("Dest Clone", dest.at))
+        vm.moveStop(1, -1)
+        assertEquals(listOf("Mid Two", "Mid One"), state.stops.map { it.label })
+        vm.moveStop(0, -1) // already first: no-op
+        assertEquals(listOf("Mid Two", "Mid One"), state.stops.map { it.label })
+        vm.removeStop(0)
+        assertEquals(listOf("Mid One"), state.stops.map { it.label })
+        vm.clearStops()
+        assertTrue(state.stops.isEmpty())
+        // A known place added as a stop is still a recent.
+        assertTrue(recents.entries.any { it.startsWith("Mid One|") })
+    }
+
+    @Test
+    fun `pin tap with a destination set asks instead of replacing it`() {
+        vm.onScreenShown()
+        vm.pickResult(dest)
+        val pin = LatLon(5.0, 6.0)
+        assertTrue(vm.onMapTap(pin))
+        assertEquals(pin, state.pinPromptAt)
+        assertEquals(dest.at, state.destination)
+        vm.confirmPinAsStop()
+        assertNull(state.pinPromptAt)
+        assertEquals(listOf(DROPPED_PIN), state.stops.map { it.label })
+        assertEquals(dest.at, state.destination)
+        // Dropped-pin stops are not recents, like dropped-pin destinations.
+        assertTrue(recents.entries.none { it.startsWith(DROPPED_PIN) })
+    }
+
+    @Test
+    fun `long press asks what the point is for even without a destination`() {
+        vm.onScreenShown()
+        val pin = LatLon(5.0, 6.0)
+        assertTrue(vm.onMapLongPress(pin))
+        assertEquals(pin, state.pinPromptAt)
+        vm.confirmPinAsDestination()
+        assertEquals(pin, state.destination)
+        assertNull(state.pinPromptAt)
+    }
+
+    @Test
     fun `recent entries parse, malformed ones are ignored`() {
         vm.onScreenShown()
         vm.pickRecent("Home|3.5,4.25")
@@ -304,6 +384,36 @@ class MapNavViewModelTest {
                 "?overview=full&geometries=geojson&steps=true&alternatives=true",
             http.routeUrls.single(),
         )
+    }
+
+    @Test
+    fun `route goes through stops in order and arriving advances the target`() {
+        vm.onScreenShown()
+        location.emit(start, speedMps = 10f)
+        vm.pickResult(dest)
+        assertTrue(vm.addStop("Mid Stop", LatLon(11.0, -0.11)))
+        http.routeAnswers.addLast { twoLegRoute }
+        vm.startNavigation()
+        io.runAll()
+        assertTrue(state.navigating)
+        assertEquals("Navigating to Mid Stop", state.status.text)
+        assertEquals(0, state.currentLeg)
+        assertEquals("Mid Stop", state.currentTargetLabel)
+        // Start, then the stop, then the destination.
+        assertEquals(
+            "https://router.project-osrm.org/route/v1/driving/-0.12,11.0;-0.11,11.0;-0.11,11.01" +
+                "?overview=full&geometries=geojson&steps=true&alternatives=true",
+            http.routeUrls.single(),
+        )
+
+        // Reaching the junction announces the stop arrival and moves the
+        // current target on to the destination.
+        location.emit(LatLon(11.0, -0.11), speedMps = 10f)
+        assertEquals(1, state.currentLeg)
+        assertEquals("Dest", state.currentTargetLabel)
+        assertEquals("Navigating to Dest", state.status.text)
+        assertTrue(announcers.single().announced.any { it.instruction == "Arrive at Mid Stop" })
+        assertEquals("Arrive at Mid Stop", hud.state.instructionTitle)
     }
 
     @Test

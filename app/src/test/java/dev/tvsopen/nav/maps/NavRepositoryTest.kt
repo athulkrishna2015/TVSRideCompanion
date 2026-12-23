@@ -165,6 +165,19 @@ class NavRepositoryTest {
     }
 
     @Test
+    fun `route url chains stops in order between start and destination`() = runBlocking {
+        val http = FakeHttp { okRoute }
+        repo(http).fetchRoutes(from, listOf(LatLon(50.0, 1.0), to))
+        assertEquals(
+            listOf(
+                "https://router.project-osrm.org/route/v1/driving/-0.1278,51.5074;1.0,50.0;2.3522,48.8566" +
+                    "?overview=full&geometries=geojson&steps=true&alternatives=true",
+            ),
+            http.urls,
+        )
+    }
+
+    @Test
     fun `user agent is passed through to both requests`() = runBlocking {
         val http = FakeHttp { url -> if ("nominatim" in url) "[]" else okRoute }
         val r = repo(http)

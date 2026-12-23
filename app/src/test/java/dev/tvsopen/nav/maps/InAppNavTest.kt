@@ -184,6 +184,34 @@ class InAppNavTest {
     }
 
     @Test
+    fun `multi leg route records each leg end along the route`() {
+        // Two legs: start -> stop (1113 m east), stop -> destination (1113 m north).
+        val json = """
+        {"code":"Ok","routes":[{
+          "distance":2226.0,"duration":600.0,
+          "geometry":{"type":"LineString","coordinates":[[-0.12,11.0],[-0.11,11.0],[-0.11,11.01]]},
+          "legs":[
+            {"distance":1113.0,"duration":300.0,"steps":[
+              {"distance":1113.0,"name":"First St","maneuver":{"type":"depart","modifier":"straight"}},
+              {"distance":0.0,"name":"First St","maneuver":{"type":"arrive","modifier":""}}
+            ]},
+            {"distance":1113.0,"duration":300.0,"steps":[
+              {"distance":0.0,"name":"Second St","maneuver":{"type":"depart","modifier":"straight"}},
+              {"distance":1113.0,"name":"Second St","maneuver":{"type":"turn","modifier":"right"}},
+              {"distance":0.0,"name":"Second St","maneuver":{"type":"arrive","modifier":""}}
+            ]}
+          ]}]}
+        """.trimIndent()
+        val route = parseRouteJson(json)
+        assertEquals(5, route.steps.size)
+        assertEquals(listOf(1113.0, 2226.0), route.legEndsM)
+        assertEquals(0, legIndexAt(route, 0.0))
+        assertEquals(0, legIndexAt(route, 1112.0))
+        assertEquals(1, legIndexAt(route, 1113.0))
+        assertEquals(1, legIndexAt(route, 5000.0))
+    }
+
+    @Test
     fun `osrm alternatives parse to multiple routes`() {
         val oneRoute = """
         {"distance":1000.0,"duration":300.0,

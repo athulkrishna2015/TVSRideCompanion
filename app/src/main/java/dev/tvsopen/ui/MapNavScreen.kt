@@ -18,6 +18,8 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
@@ -76,9 +78,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.tvsopen.log.Log
 import dev.tvsopen.nav.NavShortCodes
 import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.nav.maps.LatLon
+import dev.tvsopen.nav.maps.OsmLinks
 import dev.tvsopen.nav.maps.RouteData
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
@@ -89,6 +93,9 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.ScaleBarOverlay
+import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
+import kotlin.math.abs
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -102,15 +109,27 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * route polyline) once a second.
  */
 private class MapOverlays {
+    var rotation: RotationGestureOverlay? = null
     var events: MapEventsOverlay? = null
     var routeLine: Polyline? = null
     var lineRoute: RouteData? = null
     var destMarker: Marker? = null
     var destAt: LatLon? = null
+    val stopMarkers = mutableListOf<Marker>()
+    val stopAts = mutableListOf<LatLon?>()
     var meMarker: Marker? = null
     var meAt: LatLon? = null
+    var scaleBar: ScaleBarOverlay? = null
 
-    fun all(): List<Overlay> = listOfNotNull(events, routeLine, destMarker, meMarker)
+    fun all(): List<Overlay> =
+        listOfNotNull(rotation, events, routeLine, destMarker, meMarker, scaleBar) + stopMarkers
+}
+
+/** Map orientation in [0, 360): 0 is north up, increasing clockwise. */
+private fun normalizeOrientationDeg(deg: Float): Float {
+    var r = deg % 360f
+    if (r < 0f) r += 360f
+    return r
 }
 
 /**
@@ -158,6 +177,14 @@ fun MapNavScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var showSteps by remember { mutableStateOf(false) }
     var follow by rememberSaveable { mutableStateOf(true) }
+    // Manual map orientation (osmdroid degrees); NaN means "auto": heading-up
+    // while following during navigation, otherwise keep the current
+    // orientation (north-up initially, whatever a two-finger rotate or a
+    // pan left it at). Captured when a two-finger rotation gesture ends,
+    // set by the rotate menu/compass reset, cleared by recenter.
+    var manualOrientation by rememberSaveable { mutableStateOf(Float.NaN) }
+    var shownOrientation by remember { mutableStateOf(0f) }
+    val rotatingRef = remember { BooleanArray(1) }
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     val overlays = remember { MapOverlays() }
 
@@ -184,6 +211,17 @@ fun MapNavScreen(
         vm.close()
         onClose()
     }
+
+    /** Open [url] in the rider's browser (OpenStreetMap sign-in/editor). */
+    fun openExternal(url: String) {
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Log.w("MapNav", "could not open link: ${it.message}") }
+    }
+
+    fun mapCenterNow(): LatLon? =
+        mapViewRef?.mapCenter?.let { LatLon(it.latitude, it.longitude) }
+
+    fun mapZoomNow(): Int = (mapViewRef?.zoomLevelDouble ?: 15.0).toInt()
 
     BackHandler { leave() }
     // GPS and TTS start with the screen. Leaving the screen no longer
@@ -226,6 +264,30 @@ fun MapNavScreen(
         )
     }
 
+    // A dropped/long-pressed pin with a destination already set: the rider
+    // chooses what the point is for, including adding a place there on
+    // OpenStreetMap (sign-in happens in the browser; see OsmLinks).
+    state.pinPromptAt?.let { pin ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissPinPrompt() },
+            title = { Text("Dropped pin") },
+            text = { Text("Navigate to this pin, add it as a stop, or add a place there on OpenStreetMap.") },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmPinAsDestination() }) { Text("Navigate here") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.confirmPinAsStop() }) { Text("Add as stop") }
+                    TextButton(onClick = {
+                        openExternal(OsmLinks.editorUrl(pin, mapZoomNow()))
+                        vm.dismissPinPrompt()
+                    }) { Text("Add place on OSM") }
+                    TextButton(onClick = { vm.dismissPinPrompt() }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+
     // A started navigation is a fresh follow session: forget any pan
     // recorded before it.
     LaunchedEffect(navigating) {
@@ -264,6 +326,19 @@ fun MapNavScreen(
         }
     }
 
+    // Picking a place flies the camera to it, so the rider can SEE the
+    // destination (and judge the search hit) before starting — the pin
+    // alone was useless when the destination was kilometres off-screen.
+    LaunchedEffect(state.previewAt, mapViewRef) {
+        val at = state.previewAt
+        val map = mapViewRef
+        if (at != null && map != null && !navigating) {
+            lastProgrammaticRef[0] = System.currentTimeMillis()
+            if (map.zoomLevelDouble < 14.0) map.controller.setZoom(14.0)
+            map.controller.animateTo(GeoPoint(at.lat, at.lon))
+        }
+    }
+
     // ---- Full-bleed map with floating overlays ---------------------------
     // Everything except the map itself is a small pill/card anchored to an
     // edge, so the map keeps the whole screen in portrait AND landscape.
@@ -286,24 +361,55 @@ fun MapNavScreen(
                     // setMultiTouchControls(true) creates the
                     // MultiTouchController that handles it.
                     setMultiTouchControls(true)
+                    // Two-finger rotation needs osmdroid's gesture overlay
+                    // on top of multitouch: without it nothing consumes the
+                    // rotate gesture and the map stays north/heading-up.
+                    val rotationOverlay = RotationGestureOverlay(this).apply { setEnabled(true) }
+                    overlays.rotation = rotationOverlay
+                    // Scale bar, raised a little off the bottom-left corner
+                    // so the Start button does not sit on it.
+                    val scaleBarOverlay = ScaleBarOverlay(this).apply {
+                        setAlignBottom(true)
+                        setScaleBarOffset(12, 140)
+                    }
+                    overlays.scaleBar = scaleBarOverlay
                     // Record genuine pans: a single-finger drag past
                     // touch slop. Pinch (2 pointers) and taps don't
                     // count — zooming must not cancel follow. Returning
                     // false leaves the event for osmdroid's own handling.
+                    // Two-finger gestures also mark a rotation in progress:
+                    // the update block must not fight the gesture with
+                    // heading-up, and on release the map's orientation
+                    // becomes the manual one.
                     val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop
                     var downX = 0f
                     var downY = 0f
+                    var sawTwoPointers = false
+                    val thisMap = this
                     setOnTouchListener { _, ev ->
                         when (ev.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
                                 downX = ev.x
                                 downY = ev.y
                             }
+                            MotionEvent.ACTION_POINTER_DOWN -> {
+                                if (ev.pointerCount >= 2) {
+                                    sawTwoPointers = true
+                                    rotatingRef[0] = true
+                                }
+                            }
                             MotionEvent.ACTION_MOVE -> {
                                 if (ev.pointerCount == 1 &&
                                     kotlin.math.hypot(ev.x - downX, ev.y - downY) > touchSlopPx
                                 ) {
                                     userPanningRef[0] = System.currentTimeMillis()
+                                }
+                            }
+                            MotionEvent.ACTION_UP -> {
+                                if (sawTwoPointers) {
+                                    sawTwoPointers = false
+                                    rotatingRef[0] = false
+                                    thisMap.post { manualOrientation = thisMap.getMapOrientation() }
                                 }
                             }
                         }
@@ -354,7 +460,8 @@ fun MapNavScreen(
                     override fun singleTapConfirmedHelper(p: GeoPoint): Boolean =
                         vm.onMapTap(LatLon(p.latitude, p.longitude))
 
-                    override fun longPressHelper(p: GeoPoint): Boolean = false
+                    override fun longPressHelper(p: GeoPoint): Boolean =
+                        vm.onMapLongPress(LatLon(p.latitude, p.longitude))
                 }).also { overlays.events = it }
 
                 // Route line: one Polyline, re-pointed only when the route
@@ -378,6 +485,27 @@ fun MapNavScreen(
                     m
                 }
 
+                // One numbered marker per intermediate stop, trimmed/extended
+                // to match the stops list each update.
+                while (overlays.stopMarkers.size < state.stops.size) {
+                    overlays.stopMarkers.add(Marker(map))
+                    overlays.stopAts.add(null)
+                }
+                while (overlays.stopMarkers.size > state.stops.size) {
+                    overlays.stopMarkers.removeAt(overlays.stopMarkers.lastIndex)
+                    overlays.stopAts.removeAt(overlays.stopAts.lastIndex)
+                }
+                val stopMarkers = state.stops.mapIndexed { i, stop ->
+                    val m = overlays.stopMarkers[i]
+                    if (overlays.stopAts[i] != stop.at) {
+                        m.position = GeoPoint(stop.at.lat, stop.at.lon)
+                        overlays.stopAts[i] = stop.at
+                    }
+                    val title = "Stop ${i + 1}: ${stop.label}"
+                    if (m.title != title) m.title = title
+                    m
+                }
+
                 val at = state.myLoc
                 val meMarker = at?.let { a ->
                     val m = overlays.meMarker ?: Marker(map).also {
@@ -391,33 +519,54 @@ fun MapNavScreen(
                     m
                 }
 
-                // Same z-order as ever: taps, route, destination, you.
-                val wanted = listOfNotNull(
+                // Z-order: rotation gestures, taps, route, stops,
+                // destination, you, scale bar on top.
+                val wanted: List<Overlay> = listOfNotNull(
+                    overlays.rotation,
                     events,
                     overlays.routeLine?.takeIf { route != null },
-                    destMarker,
-                    meMarker,
-                )
+                ) + stopMarkers + listOfNotNull(destMarker, meMarker, overlays.scaleBar)
                 if (map.overlays.toList() != wanted) {
                     map.overlays.clear()
                     map.overlays.addAll(wanted)
                 }
 
-                if (at != null) {
+                if (at != null && follow && navigating) {
                     // Follow only drives the camera while navigating;
                     // before that the rider explores freely (the
                     // recenter button jumps back to GPS position).
-                    if (follow && navigating) {
-                        centerProgrammatic(map, at)
-                        val b = state.bearingDeg
-                        map.setMapOrientation(if (b != null) -b else 0f)
-                    } else {
-                        // Follow off (or not navigating): north-up for
-                        // exploring. Without this the map kept the last
-                        // heading-up rotation forever after a pan
-                        // cancelled follow.
-                        map.setMapOrientation(0f)
+                    centerProgrammatic(map, at)
+                }
+
+                // Orientation: a manual angle (two-finger rotate, rotate
+                // menu, compass reset) always wins. Without one, heading-up
+                // applies only while following during navigation, and
+                // otherwise the current orientation is left alone — a pan
+                // or a rotate the rider did by hand must not snap the map
+                // back to north on the next GPS tick.
+                val manual = manualOrientation.takeIf { !it.isNaN() }
+                if (!rotatingRef[0]) {
+                    when {
+                        manual != null -> {
+                            if (abs(map.getMapOrientation() - manual) > 0.01f) {
+                                map.setMapOrientation(manual)
+                            }
+                        }
+                        follow && navigating -> {
+                            val b = state.bearingDeg
+                            val target = if (b != null) -b else 0f
+                            if (abs(map.getMapOrientation() - target) > 0.01f) {
+                                map.setMapOrientation(target)
+                            }
+                        }
+                        else -> Unit
                     }
+                }
+                // Publish the live orientation for the compass label,
+                // guarded so an unchanged map does not recompose per tick.
+                val liveOrientation = map.getMapOrientation()
+                if (abs(liveOrientation - shownOrientation) > 0.5f) {
+                    shownOrientation = liveOrientation
                 }
                 map.invalidate()
             },
@@ -459,7 +608,12 @@ fun MapNavScreen(
                 } else {
                     Surface(tonalElevation = 4.dp) {
                         Text(
-                            "To: ${state.destLabel}",
+                            if (state.stops.isEmpty()) {
+                                "To: ${state.destLabel}"
+                            } else {
+                                "To: ${state.currentTargetLabel} · " +
+                                    "stop ${state.currentLeg + 1}/${state.stops.size + 1}"
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -476,6 +630,27 @@ fun MapNavScreen(
                             onClick = {
                                 follow = !follow
                                 if (follow) userPanningRef[0] = 0
+                                menuOpen = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("⟲ Rotate map 15°") },
+                            onClick = {
+                                manualOrientation = normalizeOrientationDeg(shownOrientation) - 15f
+                                menuOpen = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("⟳ Rotate map 15°") },
+                            onClick = {
+                                manualOrientation = normalizeOrientationDeg(shownOrientation) + 15f
+                                menuOpen = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Reset map north up") },
+                            onClick = {
+                                manualOrientation = 0f
                                 menuOpen = false
                             },
                         )
@@ -499,6 +674,49 @@ fun MapNavScreen(
                                 },
                                 onClick = {
                                     vm.selectRoute(i)
+                                    menuOpen = false
+                                },
+                            )
+                        }
+                        // OpenStreetMap in the browser: signing in and
+                        // editing happen on osm.org; nothing is stored here.
+                        DropdownMenuItem(
+                            text = { Text("OpenStreetMap login") },
+                            onClick = {
+                                openExternal(OsmLinks.loginUrl())
+                                menuOpen = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add a place on OpenStreetMap") },
+                            onClick = {
+                                val at = state.pinPromptAt ?: state.destination
+                                    ?: mapCenterNow() ?: state.myLoc
+                                if (at != null) openExternal(OsmLinks.editorUrl(at, mapZoomNow()))
+                                menuOpen = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Edit this area on OpenStreetMap") },
+                            onClick = {
+                                val at = mapCenterNow() ?: state.myLoc
+                                if (at != null) openExternal(OsmLinks.editorUrl(at, mapZoomNow()))
+                                menuOpen = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Report a map problem") },
+                            onClick = {
+                                val at = mapCenterNow() ?: state.myLoc
+                                if (at != null) openExternal(OsmLinks.noteUrl(at, mapZoomNow()))
+                                menuOpen = false
+                            },
+                        )
+                        state.destination?.let { destAt ->
+                            DropdownMenuItem(
+                                text = { Text("Open destination on OpenStreetMap") },
+                                onClick = {
+                                    openExternal(OsmLinks.placeUrl(destAt))
                                     menuOpen = false
                                 },
                             )
@@ -545,8 +763,19 @@ fun MapNavScreen(
                                     .verticalScroll(rememberScrollState())
                             ) {
                                 state.searchResults.forEach { hit ->
-                                    TextButton(onClick = { vm.pickResult(hit) }) {
-                                        Text(hit.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TextButton(
+                                            onClick = { vm.pickResult(hit) },
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(hit.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        TextButton(onClick = { vm.addStopResult(hit) }) {
+                                            Text("+ Stop")
+                                        }
                                     }
                                 }
                             }
@@ -562,6 +791,40 @@ fun MapNavScreen(
                                     )
                                 }
                             }
+                        }
+                        // Intermediate stops, in driving order: reorder with
+                        // the arrows, remove with ×. They route before the
+                        // destination; add more from search (+ Stop), a map
+                        // tap, or a long-press.
+                        if (state.stops.isNotEmpty()) {
+                            Text(
+                                "Stops",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            state.stops.forEachIndexed { i, stop ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "${i + 1}. ${stop.label}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = { vm.moveStop(i, -1) },
+                                        enabled = i > 0,
+                                    ) { Text("↑") }
+                                    TextButton(
+                                        onClick = { vm.moveStop(i, 1) },
+                                        enabled = i < state.stops.lastIndex,
+                                    ) { Text("↓") }
+                                    TextButton(onClick = { vm.removeStop(i) }) { Text("×") }
+                                }
+                            }
+                            TextButton(onClick = { vm.clearStops() }) { Text("Clear stops") }
                         }
                     }
                 }
@@ -667,12 +930,20 @@ fun MapNavScreen(
             OutlinedButton(
                 onClick = {
                     follow = true
+                    // Recenter re-engages auto orientation (heading-up
+                    // while navigating): a manual rotation is forgotten.
+                    manualOrientation = Float.NaN
                     userPanningRef[0] = 0
                     val at = state.myLoc
                     val map = mapViewRef
                     if (at != null && map != null) centerProgrammatic(map, at)
                 },
             ) { Text("◎") }
+            // Compass: shows the live map orientation; tap resets to
+            // north-up (locked until recenter re-engages heading-up).
+            OutlinedButton(onClick = { manualOrientation = 0f }) {
+                Text("${normalizeOrientationDeg(shownOrientation).toInt()}° N")
+            }
         }
 
         // Bottom-left: the primary action, one tap, out of the map's way.

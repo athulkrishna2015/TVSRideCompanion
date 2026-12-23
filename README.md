@@ -12,10 +12,11 @@ Google Maps / MapMyIndia / Organic Maps / Waze
   NotificationListenerService  ──►  pictogram + text  ──►  BLE  ──►  cluster
 ```
 
-Network access (`INTERNET`) is used only by in-app navigation: OpenStreetMap
+Network access (`INTERNET`) is used by in-app navigation — OpenStreetMap
 tiles, Nominatim search and OSRM routing against fixed public hosts, with no
-account or API key. It never contacts TVS or uploads data, and
-contact/call-log data stays on the device.
+account or API key — and, only when you open **More → Support TVSRide**, for
+Ko-fi's support widget from ko-fi.com. It never contacts TVS or uploads data,
+and contact/call-log data stays on the device.
 
 ---
 
@@ -119,6 +120,21 @@ capture and debugging — it costs battery, so turn it off again afterwards.
 
 - **Release:** download `TVSRide-v<version>.apk` from the [latest GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest) and install it (`adb install -r TVSRide-v<version>.apk`, or open it on the phone). Each release lists its changes, and carries `SHA256SUMS` and a build-provenance attestation (`gh attestation verify <apk> -R athulkrishna2015/TVSRideCompanion`).
 - **Development build (every push/PR):** open the latest successful [*Build, test and release* run](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml) and download the **`apk`** artifact (`TVSRide-v<version>-<commit>.apk`). Releases and these builds are both debuggable on purpose, so `run-as` can pull the on-device log.
+
+## Support this project
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D1D01W6NQT)
+
+TVSRide is free and open source, built and maintained outside work hours. If
+it helps your ride, you can support its development on Ko-fi — one-time
+support, no account needed on your side beyond Ko-fi's own checkout. In the
+app it is **More → Support TVSRide**, which loads Ko-fi's button widget
+(only while that card is open) and links to the same page.
+
+<img src="docs/support/kofi-qr.png" alt="Ko-fi QR code" width="160">
+
+Scan the QR code to open the Ko-fi page: <https://ko-fi.com/D1D01W6NQT>.
+Support is entirely optional — every feature works the same without it.
 
 ### Tested on a phone — and connected to a scooter once
 
@@ -347,6 +363,7 @@ published only through the release flow in
 
 | File | Contents |
 | :--- | :--- |
+| [GitHub Wiki](https://github.com/athulkrishna2015/TVSRideCompanion/wiki) | rider-facing guides: getting started, navigation, map features, troubleshooting |
 | [docs/SCOPE.md](docs/SCOPE.md) | what this project is and deliberately is not |
 | `docs/PROTOCOL.md` (local-only, not committed) | the BLE protocol, with per-fact provenance |
 | [docs/NAVIGATION.md](docs/NAVIGATION.md) | navigation architecture, pictogram tables, cluster display zones |
