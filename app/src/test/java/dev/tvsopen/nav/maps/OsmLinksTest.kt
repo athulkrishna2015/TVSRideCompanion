@@ -14,8 +14,8 @@ class OsmLinksTest {
 
     @Test
     fun `login and account urls are the osm dot org pages`() {
-        assertEquals("https://www.openstreetmap.org/login", OsmLinks.loginUrl())
-        assertEquals("https://www.openstreetmap.org/user", OsmLinks.accountUrl())
+        assertEquals("https://www.openstreetmap.org/login", OsmLinks.LOGIN_URL)
+        assertEquals("https://www.openstreetmap.org/user", OsmLinks.ACCOUNT_URL)
     }
 
     @Test

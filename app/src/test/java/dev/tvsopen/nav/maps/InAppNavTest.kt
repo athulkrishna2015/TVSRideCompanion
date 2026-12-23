@@ -205,10 +205,6 @@ class InAppNavTest {
         val route = parseRouteJson(json)
         assertEquals(5, route.steps.size)
         assertEquals(listOf(1113.0, 2226.0), route.legEndsM)
-        assertEquals(0, legIndexAt(route, 0.0))
-        assertEquals(0, legIndexAt(route, 1112.0))
-        assertEquals(1, legIndexAt(route, 1113.0))
-        assertEquals(1, legIndexAt(route, 5000.0))
     }
 
     @Test

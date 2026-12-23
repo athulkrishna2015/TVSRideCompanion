@@ -506,30 +506,34 @@ internal class MapNavViewModel(
      */
     private fun arrivalProgress(route: RouteData, at: LatLon, p: NavProgress): NavProgress? {
         val ends = route.legEndsM
-        if (ends.size < 2) return null
-        for (j in 0 until ends.lastIndex) {
-            val journeyLeg = routeLegBase + j
-            if (journeyLeg < legsCompleted) continue
-            val stop = _state.value.stops.getOrNull(journeyLeg) ?: continue
-            val legEnd = ends[j]
-            val arrived = p.alongM >= legEnd - STOP_ARRIVE_BEFORE_M &&
+        var result: NavProgress? = null
+        // Journey legs routeLegBase .. routeLegBase+lastIndex-1 end at
+        // intermediate stops; the last leg ends at the destination.
+        var journeyLeg = routeLegBase
+        while (result == null && ends.size >= 2 && journeyLeg < routeLegBase + ends.lastIndex) {
+            val stop = _state.value.stops.getOrNull(journeyLeg)
+            val legEnd = ends[journeyLeg - routeLegBase]
+            val arrived = stop != null && journeyLeg >= legsCompleted &&
+                p.alongM >= legEnd - STOP_ARRIVE_BEFORE_M &&
                 p.alongM <= legEnd + STOP_ARRIVE_AFTER_M &&
                 distanceM(at, stop.at) <= STOP_NEAR_M
-            if (!arrived) continue
-            legsCompleted = journeyLeg + 1
-            setStatus(NavStatus.Navigating(currentTargetLabelNow()))
-            return NavProgress(
-                instruction = "Arrive at ${stop.label}",
-                street = stop.label,
-                distanceMeters = 0,
-                etaMinutes = p.etaMinutes,
-                pictogram = PictogramId.DESTINATION,
-                remainingMeters = p.remainingMeters,
-                offRouteM = p.offRouteM,
-                alongM = p.alongM,
-            )
+            if (arrived && stop != null) {
+                legsCompleted = journeyLeg + 1
+                setStatus(NavStatus.Navigating(currentTargetLabelNow()))
+                result = NavProgress(
+                    instruction = "Arrive at ${stop.label}",
+                    street = stop.label,
+                    distanceMeters = 0,
+                    etaMinutes = p.etaMinutes,
+                    pictogram = PictogramId.DESTINATION,
+                    remainingMeters = p.remainingMeters,
+                    offRouteM = p.offRouteM,
+                    alongM = p.alongM,
+                )
+            }
+            journeyLeg++
         }
-        return null
+        return result
     }
 
     /** Label of the place the current journey leg drives to, right now. */
@@ -797,16 +801,21 @@ internal class MapNavViewModel(
      */
     fun addStop(label: String, at: LatLon): Boolean {
         val s = _state.value
-        if (s.navigating) return false
-        if (s.stops.size >= MAX_STOPS) {
-            setStatus(NavStatus.TooManyStops)
-            return false
+        var added = false
+        when {
+            s.navigating -> Unit
+            s.stops.size >= MAX_STOPS -> setStatus(NavStatus.TooManyStops)
+            s.destination != null && distanceM(s.destination, at) < 1.0 -> Unit
+            s.stops.any { distanceM(it.at, at) < 1.0 } -> Unit
+            else -> {
+                _state.update {
+                    it.copy(stops = s.stops + PlaceResult(label, at), status = NavStatus.StopAdded(label))
+                }
+                recordRecent(label, at)
+                added = true
+            }
         }
-        if (s.destination != null && distanceM(s.destination, at) < 1.0) return false
-        if (s.stops.any { distanceM(it.at, at) < 1.0 }) return false
-        _state.update { it.copy(stops = s.stops + PlaceResult(label, at), status = NavStatus.StopAdded(label)) }
-        recordRecent(label, at)
-        return true
+        return added
     }
 
     fun removeStop(index: Int) {

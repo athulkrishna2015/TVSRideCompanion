@@ -369,14 +369,3 @@ fun progressAt(route: RouteData, alongM: Double): NavProgress {
         )
     }
 }
-
-/**
- * Index of the leg containing [alongM] (0 = start to first stop/final).
- * Routes without leg ends (hand-built fixtures) report leg 0.
- */
-fun legIndexAt(route: RouteData, alongM: Double): Int {
-    val ends = route.legEndsM
-    if (ends.isEmpty()) return 0
-    val idx = ends.indexOfFirst { alongM < it }
-    return if (idx < 0) ends.lastIndex else idx
-}

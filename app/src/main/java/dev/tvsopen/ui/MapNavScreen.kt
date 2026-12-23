@@ -125,10 +125,12 @@ private class MapOverlays {
         listOfNotNull(rotation, events, routeLine, destMarker, meMarker, scaleBar) + stopMarkers
 }
 
-/** Map orientation in [0, 360): 0 is north up, increasing clockwise. */
+private const val FULL_CIRCLE_DEG = 360f
+
+/** Map orientation in [0, FULL_CIRCLE_DEG): 0 is north up, increasing clockwise. */
 private fun normalizeOrientationDeg(deg: Float): Float {
-    var r = deg % 360f
-    if (r < 0f) r += 360f
+    var r = deg % FULL_CIRCLE_DEG
+    if (r < 0f) r += FULL_CIRCLE_DEG
     return r
 }
 
@@ -683,7 +685,7 @@ fun MapNavScreen(
                         DropdownMenuItem(
                             text = { Text("OpenStreetMap login") },
                             onClick = {
-                                openExternal(OsmLinks.loginUrl())
+                                openExternal(OsmLinks.LOGIN_URL)
                                 menuOpen = false
                             },
                         )
