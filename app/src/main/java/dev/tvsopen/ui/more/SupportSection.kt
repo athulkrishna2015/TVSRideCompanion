@@ -4,11 +4,17 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebView
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -19,8 +25,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -55,7 +63,10 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
             onDismissRequest = { showWidget = false },
             title = { Text(stringResource(R.string.more_support_title)) },
             text = {
-                Column {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     // Ko-fi's own widget script (see KofiWidget): it draws
                     // the support button and links to the Ko-fi page. It
                     // loads from ko-fi.com only while this dialog is open.
@@ -81,6 +92,21 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        stringResource(R.string.more_support_qr_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    SupportQr(R.drawable.support_qr_upi, R.string.more_support_qr_upi)
+                    SupportQr(R.drawable.support_qr_bitcoin, R.string.more_support_qr_bitcoin)
+                    SupportQr(
+                        R.drawable.support_qr_ethereum_base,
+                        R.string.more_support_qr_ethereum_base,
+                    )
+                    Text(
+                        stringResource(R.string.more_support_qr_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
@@ -95,6 +121,24 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
                 }
             },
         )
+    }
+}
+
+/** One labelled support QR code (bundled image; nothing is downloaded). */
+@Composable
+private fun SupportQr(@DrawableRes drawable: Int, labelRes: Int) {
+    val label = stringResource(labelRes)
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Image(
+            painter = painterResource(drawable),
+            contentDescription = label,
+            modifier = Modifier.width(180.dp).height(220.dp),
+        )
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 

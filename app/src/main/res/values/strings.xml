@@ -125,6 +125,11 @@
     <string name="more_support_page">Open Ko-fi page</string>
     <string name="more_support_close">Close</string>
     <string name="more_support_script_note">The button above is Ko-fi\'s widget script; it loads from ko-fi.com only while this is open.</string>
+    <string name="more_support_qr_title">Or scan a QR code</string>
+    <string name="more_support_qr_upi">UPI</string>
+    <string name="more_support_qr_bitcoin">Bitcoin (BTC)</string>
+    <string name="more_support_qr_ethereum_base">Ethereum on Base (ETH)</string>
+    <string name="more_support_qr_note">Check the network before sending crypto — assets sent to the wrong network can be lost.</string>
 
     <!-- About, brand, exit -->
     <string name="more_about_title">How it works &amp; privacy</string>

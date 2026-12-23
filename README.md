@@ -136,6 +136,21 @@ app it is **More → Support TVSRide**, which loads Ko-fi's button widget
 Scan the QR code to open the Ko-fi page: <https://ko-fi.com/D1D01W6NQT>.
 Support is entirely optional — every feature works the same without it.
 
+Prefer not to use Ko-fi? The same support options are bundled in the app
+(**More → Support TVSRide**):
+
+**UPI**
+
+<img src="docs/support/upi-qr.jpg" alt="UPI QR code" width="180">
+
+**Bitcoin (BTC)**
+
+<img src="docs/support/bitcoin-qr.jpg" alt="Bitcoin QR code" width="180">
+
+**Ethereum on Base (ETH)** — Base network only; other networks can lose the funds.
+
+<img src="docs/support/ethereum-base-qr.jpg" alt="Ethereum Base QR code" width="180">
+
 ### Tested on a phone — and connected to a scooter once
 
 Those are two different claims and it is worth keeping them apart: the app has
