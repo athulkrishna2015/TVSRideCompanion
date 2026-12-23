@@ -107,6 +107,12 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    OutlinedButton(
+                        onClick = { openUrl(ctx, GITHUB_SPONSORS_URL) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.more_support_github_sponsors))
+                    }
                 }
             },
             confirmButton = {
@@ -142,7 +148,14 @@ private fun SupportQr(@DrawableRes drawable: Int, labelRes: Int) {
     }
 }
 
+private const val GITHUB_SPONSORS_URL = "https://github.com/sponsors/athulkrishna2015"
+
 private fun openKofiPage(ctx: Context) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KofiWidget.PAGE_URL))) }
         .onFailure { Log.w("Support", "could not open Ko-fi page: ${it.message}") }
+}
+
+private fun openUrl(ctx: Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        .onFailure { Log.w("Support", "could not open $url: ${it.message}") }
 }

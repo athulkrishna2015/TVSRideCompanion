@@ -130,6 +130,7 @@
     <string name="more_support_qr_bitcoin">Bitcoin (BTC)</string>
     <string name="more_support_qr_ethereum_base">Ethereum on Base (ETH)</string>
     <string name="more_support_qr_note">Check the network before sending crypto — assets sent to the wrong network can be lost.</string>
+    <string name="more_support_github_sponsors">GitHub Sponsors</string>
 
     <!-- About, brand, exit -->
     <string name="more_about_title">How it works &amp; privacy</string>

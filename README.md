@@ -136,6 +136,12 @@ app it is **More → Support TVSRide**, which loads Ko-fi's button widget
 Scan the QR code to open the Ko-fi page: <https://ko-fi.com/D1D01W6NQT>.
 Support is entirely optional — every feature works the same without it.
 
+You can also support development through
+[GitHub Sponsors](https://github.com/sponsors/athulkrishna2015) — the
+**Sponsor** button at the top of this repository offers both. Inside the
+app, **More → Support TVSRide** carries the Ko-fi widget plus UPI,
+Bitcoin and Ethereum-on-Base QR codes.
+
 ### Tested on a phone — and connected to a scooter once
 
 Those are two different claims and it is worth keeping them apart: the app has
