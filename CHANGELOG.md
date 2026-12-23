@@ -25,6 +25,23 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.3.0 — 2026-12-23 (versionCode 63)
+
+Manual map rotation, multiple stops, OSM editor links; Ko-fi support card, plus 14 more changes.
+
+- New: **nav:** Manual map rotation, multiple stops, OSM editor links; Ko-fi support card
+- New: **support:** Bundle UPI, Bitcoin and Ethereum-on-Base QR codes
+- New: **support:** Wire GitHub Sponsors into repo and app
+- New: **nav:** North/heading toggle and independent map dark mode
+- Fixed: **transport:** Parent link jobs to the link, fail CCCD retries, guard switch and wake lock
+- Fixed: **detekt:** Extract connection switch and single-exit readAndClear
+- Fixed: **test:** Rebase nav fixtures to latitude 11, longitude 0
+- Fixed: **detekt:** Constant OSM URLs, single-exit arrivals, drop legIndexAt
+- Fixed: **nav:** Drop always-true condition in stop arrival check
+- Fixed: **detekt:** Simplify stop-arrival condition via takeIf
+- Fixed: **support:** Fill the dialog width with the QR codes
+- Internal: 4 changes (chore, docs, other, test); the release notes list them all.
+
 ## v4.2.0 — 2026-12-20 (versionCode 62)
 
 Rider-configurable cadences with restore defaults, plus 24 more changes.
