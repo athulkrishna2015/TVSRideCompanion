@@ -140,7 +140,10 @@ internal fun Telemetry.reduce(
                 ?.let { if (fuelLowNibble) it and 0x0F else it }
                 ?.takeIf { it in 0..Telemetry.FUEL_BAR_MAX },
             averageSpeedKmh = frame.field(Field.AVERAGE_SPEED)?.toInt() ?: cur.averageSpeedKmh,
-            tripStatus = frame.field(Field.TRIP_STATUS)?.toInt() ?: cur.tripStatus,
+            // Byte 8 is TRIP_STATUS on Ntorq layouts and ECONOMY_STATUS on
+            // Jupiter's PRIMARY layout; same eco/power byte, two names.
+            tripStatus = (frame.field(Field.TRIP_STATUS)
+                ?: frame.field(Field.ECONOMY_STATUS))?.toInt() ?: cur.tripStatus,
             topSpeedKmh = frame.field(Field.TOP_SPEED)?.toInt() ?: cur.topSpeedKmh,
             throttlePercent = scaled(Field.THROTTLE_POSITION, 2.0)?.toInt()
                 ?: cur.throttlePercent,
