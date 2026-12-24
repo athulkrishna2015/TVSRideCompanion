@@ -98,6 +98,16 @@ class RidePrefs private constructor(private val ctx: Context) {
         get() = sp.getBoolean(KEY_MAP_DARK_MODE, false)
         set(value) { sp.edit().putBoolean(KEY_MAP_DARK_MODE, value).apply() }
 
+    /**
+     * Whether the first-run intro has been completed or skipped. Read once
+     * at launch through `IntroGate`, which also requires the permission
+     * coordinator's first-run flag — so installs that already answered the
+     * permission sequence never see the intro on upgrade.
+     */
+    var introSeen: Boolean
+        get() = sp.getBoolean(KEY_INTRO_SEEN, false)
+        set(value) { sp.edit().putBoolean(KEY_INTRO_SEEN, value).apply() }
+
     private val _navigationMirroring =
         MutableStateFlow(sp.getBoolean(KEY_NAVIGATION_MIRRORING, true))
 
@@ -376,6 +386,7 @@ class RidePrefs private constructor(private val ctx: Context) {
         private const val KEY_LAST_NAV_EVENT_ID = "last_nav_target_event_id"
         private const val KEY_ONLY_SMART_XONNECT = "only_smart_xonnect"
         private const val KEY_MAP_DARK_MODE = "map_dark_mode"
+        private const val KEY_INTRO_SEEN = "intro_seen"
         private const val KEY_NAVIGATION_MIRRORING = "navigation_mirroring"
         private const val KEY_MIRROR_PHONE_CALLS = "mirror_phone_calls"
         private const val KEY_MIRROR_MESSAGES = "mirror_messages"

@@ -23,6 +23,7 @@ import dev.tvsopen.ui.app.AppRoot
 import dev.tvsopen.ui.app.AppState
 import dev.tvsopen.ui.app.AppViewModel
 import dev.tvsopen.ui.app.CompanionAssociation
+import dev.tvsopen.ui.app.IntroGate
 import dev.tvsopen.ui.app.NotificationAccess
 import dev.tvsopen.ui.app.PendingOp
 import dev.tvsopen.ui.app.PermissionCoordinator
@@ -69,6 +70,14 @@ class MainActivity : AppCompatActivity() {
      * same scan instead of losing the results.
      */
     private val scanning = mutableStateOf(false)
+
+    /**
+     * First-run intro pending. Derived once in [onCreate] from the seen flag
+     * and the permission coordinator's first-run flag ([IntroGate]); while
+     * set, [onResume] defers the whole permission sequence so the intro is
+     * the first thing a new rider reads.
+     */
+    private val introPending = mutableStateOf(false)
     private val scanner: ScooterScanner by lazy { ScooterScanner(this) }
     private val pairing: ScooterPairing by lazy { ScooterPairing(this) }
 
@@ -88,6 +97,13 @@ class MainActivity : AppCompatActivity() {
         scanning.value = savedInstanceState?.getBoolean(STATE_SCANNING, false) ?: false
         autoConnectTried = savedInstanceState?.getBoolean(STATE_AUTO_CONNECT_TRIED, false) ?: false
         permissions.restoreState(savedInstanceState)
+        introPending.value = IntroGate.shouldShow(
+            introSeen = RidePrefs.load(this).introSeen,
+            isFirstRun = permissions.isFirstRun,
+        )
+        if (introPending.value) {
+            Log.i("App", "first-run intro pending; permissions deferred until dismissed")
+        }
         Log.i("App", "activity created; drivers registered; theme=${ThemePrefs.mode}")
 
         val actions = buildActions()
@@ -152,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         onRequestCallerIdPermissions = { permissions.requestCallerId() },
         onDismissBleSettings = viewModel::dismissBleSettingsNeeded,
         onExternalConsumed = viewModel::consumeExternalDestination,
+        onIntroContinue = { dismissIntro() },
     )
 
     @Composable
@@ -194,6 +211,7 @@ class MainActivity : AppCompatActivity() {
                 activeModel = viewModel.activeModel(connection),
                 lastModelId = viewModel.lastModelId,
                 externalDestination = externalDestination,
+                showIntro = introPending.value,
             ),
             actions = actions,
             scanner = scanner,
@@ -213,6 +231,7 @@ class MainActivity : AppCompatActivity() {
         // The rider grants notification access in system settings and comes
         // back, so a value sampled once in onCreate is permanently stale.
         viewModel.refreshNotificationAccess()
+        if (introPending.value) return
         if (permissions.isFirstRun && permissions.hasBlePermission()) {
             // BLE may already have been granted from the system permission
             // manager before this activity's first resume. Still ask for the
@@ -237,6 +256,22 @@ class MainActivity : AppCompatActivity() {
             } else {
                 autoConnectOnLaunch()
             }
+        }
+    }
+
+    /**
+     * The intro's Continue: record it seen, then run the first-run
+     * permission sequence [onResume] deferred. Marking seen and latching
+     * `autoConnectTried` here keeps the returning-from-dialog resume from
+     * asking twice; if the process dies in the dialog, the intro stays
+     * seen and the prompts simply run on next launch.
+     */
+    private fun dismissIntro() {
+        RidePrefs.load(this).introSeen = true
+        introPending.value = false
+        if (permissions.isFirstRun) {
+            autoConnectTried = true
+            permissions.requestAllOnFirstRun()
         }
     }
 

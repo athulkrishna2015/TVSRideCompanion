@@ -29,11 +29,30 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.tvsopen.R
 
-/** Privacy explainer, the app card, and Exit. No section header. */
-internal fun LazyListScope.aboutSection(onExit: () -> Unit) {
+/** Privacy explainer, the app card, Help, and Exit. No section header. */
+internal fun LazyListScope.aboutSection(onExit: () -> Unit, onOpenIntro: () -> Unit) {
     item { PrivacyCard() }
     item { BrandCard() }
+    item { HelpCard(onOpenIntro = onOpenIntro) }
     item { ExitCard(onExit = onExit) }
+}
+
+@Composable
+internal fun HelpCard(onOpenIntro: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.more_help_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.more_help_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenIntro) { Text(stringResource(R.string.more_help_open)) }
+        }
+    }
 }
 
 @Composable

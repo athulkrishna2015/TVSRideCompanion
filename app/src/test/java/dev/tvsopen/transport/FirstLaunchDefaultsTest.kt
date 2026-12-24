@@ -10,6 +10,11 @@
 // - First launch asked for nothing, so a rider could install, connect
 //   successfully, start a route and see nothing on the cluster, with no
 //   indication a permission was missing.
+// - The permission prompts then arrived with no context, and pair mode
+//   was explained only once the rider reached Scan. A one-screen intro
+//   now runs before the prompts (once; re-openable from More → Help)
+//   without changing the sequence behind it: same batch, same
+//   afterFirstRun continuation, still recorded only on dialog return.
 //
 // These pin the values. They are defaults in a data class or a composable rather
 // than behaviour reachable from a JVM test, so what is asserted is the constant
@@ -20,6 +25,7 @@ package dev.tvsopen.transport
 import dev.tvsopen.protocol.DriverRegistry
 import dev.tvsopen.protocol.NtorqDriver
 import dev.tvsopen.protocol.VehicleModel
+import dev.tvsopen.ui.app.IntroGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -77,6 +83,18 @@ class FirstLaunchDefaultsTest {
             "NTORQ must have a frame table",
             ntorq.decode(realSm1) != null,
         )
+    }
+
+    @Test
+    fun `the intro shows only on first run and only until seen`() {
+        // Gated on both flags: fresh installs see it before the permission
+        // prompts; after dismissal (or on any install that already answered
+        // the prompts) it never appears uninvited again. More → Help sets
+        // its own local flag and does not go through this gate.
+        assertTrue(IntroGate.shouldShow(introSeen = false, isFirstRun = true))
+        assertFalse(IntroGate.shouldShow(introSeen = true, isFirstRun = true))
+        assertFalse(IntroGate.shouldShow(introSeen = false, isFirstRun = false))
+        assertFalse(IntroGate.shouldShow(introSeen = true, isFirstRun = false))
     }
 
     @Test

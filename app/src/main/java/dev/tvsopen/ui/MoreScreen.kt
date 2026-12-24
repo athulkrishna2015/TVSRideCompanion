@@ -49,6 +49,7 @@ fun MoreScreen(
     onDisconnect: () -> Unit,
     onExit: () -> Unit,
     onRequestCallerIdPermissions: () -> Unit,
+    onOpenIntro: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // One load for the whole screen. Several items used to call RidePrefs.load
@@ -86,7 +87,7 @@ fun MoreScreen(
         )
         alertsSection(prefs = prefs, onRequestCallerIdPermissions = onRequestCallerIdPermissions)
         supportSection()
-        aboutSection(onExit = onExit)
+        aboutSection(onExit = onExit, onOpenIntro = onOpenIntro)
         item { Spacer(Modifier.height(8.dp)) }
     }
 }

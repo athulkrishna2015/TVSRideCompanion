@@ -27,6 +27,7 @@ import dev.tvsopen.session.Session
 import dev.tvsopen.transport.ScooterPairing
 import dev.tvsopen.transport.ScooterScanner
 import dev.tvsopen.ui.HomeScreen
+import dev.tvsopen.ui.IntroScreen
 import dev.tvsopen.ui.MoreScreen
 import dev.tvsopen.ui.ScanScreen
 import dev.tvsopen.ui.theme.TVSRideTheme
@@ -106,6 +107,18 @@ abstract class ScreenCaptureBase {
             onDisconnect = {},
             onExit = {},
             onRequestCallerIdPermissions = {},
+            onOpenIntro = {},
+        )
+    }
+
+    /** The first-run intro, with the real pair-mode steps the Scan screen shows. */
+    @Composable
+    protected fun IntroContent() {
+        val pairing = remember { ScooterPairing(activity) }
+        IntroScreen(
+            steps = pairing.pairModeInstructions,
+            continueLabel = "Continue",
+            onContinue = {},
         )
     }
 

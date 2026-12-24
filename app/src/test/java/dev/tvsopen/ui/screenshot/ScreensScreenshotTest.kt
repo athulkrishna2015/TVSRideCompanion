@@ -36,6 +36,11 @@ class ScreensScreenshotTest : ScreenCaptureBase() {
     @Config(qualifiers = NIGHT)
     @Test fun logDark() = capture { LogScreen() }
 
+    @Test fun introLight() = capture { IntroContent() }
+
+    @Config(qualifiers = NIGHT)
+    @Test fun introDark() = capture { IntroContent() }
+
     @Test fun scanLight() = capture { ScanContent() }
 
     @Config(qualifiers = NIGHT)

@@ -451,7 +451,12 @@ were wrong. A live cluster is worth more than a year of reading an APK.
 This is the intended defaults contract. Keep the tests in
 `FirstLaunchDefaultsTest.kt` aligned with it:
 
-- First launch requests runtime Bluetooth, precise location (coarse+fine pair
+- First launch shows a one-screen intro (why permissions are asked, how to
+  put the scooter in pair mode, where the log lives) **before** the prompt
+  sequence below; shown once, gated by `IntroGate` on the first-run flag
+  plus `RidePrefs.introSeen`, and re-openable from More → Help. Dismissing
+  it records it seen and starts the sequence; killing the app during it
+  shows it again next launch. First launch then requests runtime Bluetooth, precise location (coarse+fine pair
   on API 31+, fine alone below — never fine alone on 31+, which some releases
   silently ignore), notification-posting and caller-ID permissions in one
   prompt sequence. Notification-listener access is a Settings toggle, so the

@@ -146,4 +146,18 @@
     <string name="more_exit_title">Exit app</string>
     <string name="more_exit_body">Disconnect, stop the background service and close the app. Your settings and rides stay on the device for next launch.</string>
     <string name="more_exit_button">Exit</string>
+
+    <!-- First-run intro (also re-openable from More -> Help) -->
+    <string name="intro_title">Welcome to TVSRide</string>
+    <string name="intro_permissions_title">Why permissions?</string>
+    <string name="intro_permissions_body">Bluetooth connects to your scooter\'s cluster. Location is for the parked-spot pin and in-app navigation. Notifications let the connection notice show. Mirroring turn-by-turn from your maps app also needs notification access — a system Settings toggle the More screen links to, not part of these prompts. Caller ID permissions are optional: say no and the scooter still connects.</string>
+    <string name="intro_scooter_title">Finding your scooter</string>
+    <string name="intro_problems_title">When something goes wrong</string>
+    <string name="intro_problems_body">The Log tab always records what happened, frame by frame. If pairing or connecting fails, check the one-line reason on the Scan screen\'s pair card, then open Log and use Export &amp; share to send tvsride.log.</string>
+    <string name="intro_continue">Continue</string>
+    <string name="intro_done">Done</string>
+    <string name="intro_footer_note">You can re-open this from More → Help.</string>
+    <string name="more_help_title">Help</string>
+    <string name="more_help_body">Re-open the short getting-started intro: why permissions are asked, how to put the scooter in pair mode, and where the log lives.</string>
+    <string name="more_help_open">Show intro</string>
 </resources>

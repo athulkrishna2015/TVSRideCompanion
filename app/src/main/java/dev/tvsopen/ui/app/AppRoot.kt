@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import dev.tvsopen.R
 import dev.tvsopen.nav.maps.ExternalDestination
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.ConnectionSnapshot
@@ -42,6 +44,7 @@ import dev.tvsopen.ui.BackAction
 import dev.tvsopen.ui.BackNavigation
 import dev.tvsopen.ui.ExitConfirmDialog
 import dev.tvsopen.ui.HomeScreen
+import dev.tvsopen.ui.IntroScreen
 import dev.tvsopen.ui.LogScreen
 import dev.tvsopen.ui.MapNavScreen
 import dev.tvsopen.ui.MoreScreen
@@ -79,6 +82,8 @@ internal data class AppState(
     val activeModel: VehicleModel,
     val lastModelId: String?,
     val externalDestination: ExternalDestination?,
+    /** First-run intro pending; the activity owns marking it seen. */
+    val showIntro: Boolean,
 )
 
 /** What the app shell can ask for. */
@@ -101,6 +106,8 @@ internal class AppActions(
     val onRequestCallerIdPermissions: () -> Unit,
     val onDismissBleSettings: () -> Unit,
     val onExternalConsumed: () -> Unit,
+    /** Dismiss the first-run intro, record it seen, start the permission sequence. */
+    val onIntroContinue: () -> Unit,
 )
 
 /**
@@ -121,13 +128,20 @@ internal fun AppRoot(
     var showNavPicker by rememberSaveable { mutableStateOf(false) }
     var showInAppNav by rememberSaveable { mutableStateOf(false) }
     var showExitConfirm by rememberSaveable { mutableStateOf(false) }
+    // Re-opened from More -> Help. The first-run showing is state.showIntro,
+    // owned by the activity; this local flag only ever covers that case.
+    var reopenIntro by rememberSaveable { mutableStateOf(false) }
+    val introVisible = state.showIntro || reopenIntro
     val connection = state.connection
 
     // System Back walks Scan -> Home -> exit dialog and never exits by
     // itself. An open dialog takes Back first and dismisses, so this
-    // handler does not need a case for it.
+    // handler does not need a case for it. A re-opened intro takes Back
+    // before all of that and simply closes.
     BackHandler {
-        when (BackNavigation.decide(state.scanning, tab)) {
+        if (reopenIntro) {
+            reopenIntro = false
+        } else when (BackNavigation.decide(state.scanning, tab)) {
             BackAction.CLOSE_SCAN -> actions.onCloseScan()
             BackAction.GO_HOME -> tab = Tab.HOME
             BackAction.ASK_EXIT -> showExitConfirm = true
@@ -162,7 +176,7 @@ internal fun AppRoot(
                 // full-screen takeover with its own back arrow, so a live
                 // nav bar underneath was an affordance that lied: tapping a
                 // tab highlighted it and left you exactly where you were.
-                if (!state.scanning && !showInAppNav) NavigationBar {
+                if (!state.scanning && !showInAppNav && !introVisible) NavigationBar {
                     Tab.entries.forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
@@ -175,7 +189,21 @@ internal fun AppRoot(
             },
         ) { padding ->
             Box(Modifier.padding(padding)) {
-                if (showInAppNav) {
+                if (introVisible) {
+                    // Full-screen takeover, ahead of every tab: on first run
+                    // this is where the permission sequence used to ambush
+                    // the rider with no context.
+                    IntroScreen(
+                        steps = pairing.pairModeInstructions,
+                        continueLabel = stringResource(
+                            if (state.showIntro) R.string.intro_continue else R.string.intro_done,
+                        ),
+                        onContinue = {
+                            reopenIntro = false
+                            if (state.showIntro) actions.onIntroContinue()
+                        },
+                    )
+                } else if (showInAppNav) {
                     MapNavScreen(
                         onClose = { showInAppNav = false },
                         externalDestination = state.externalDestination,
@@ -227,6 +255,7 @@ internal fun AppRoot(
                             onDisconnect = actions.onDisconnect,
                             onExit = actions.onExit,
                             onRequestCallerIdPermissions = actions.onRequestCallerIdPermissions,
+                            onOpenIntro = { reopenIntro = true },
                         )
                         Tab.OVERVIEW -> OverviewScreen()
                         Tab.LOG -> LogScreen()
