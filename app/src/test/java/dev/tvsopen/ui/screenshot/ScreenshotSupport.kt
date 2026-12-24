@@ -69,7 +69,11 @@ class RegisterComposeHostActivity : TestRule {
 /**
  * Marks the first-run permission sequence as already answered, so launching
  * `MainActivity` does not fire the runtime-permission request. Uses the same
- * preference file and key `MainActivity` reads; no production code is touched.
+ * preference file and keys `MainActivity` reads; no production code is touched.
+ *
+ * Also marks the intro seen: the gate reads the first-run flag, which in this
+ * environment still reads true (the shadowed permission request was invisible,
+ * so the Home capture never depended on it — the intro takeover does).
  */
 class SkipFirstRunPermissions : TestRule {
     override fun apply(base: Statement, description: Description): Statement =
@@ -79,6 +83,7 @@ class SkipFirstRunPermissions : TestRule {
                     .getSharedPreferences("tvsride", Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean("first_run_complete", true)
+                    .putBoolean("intro_seen", true)
                     .commit()
                 base.evaluate()
             }
