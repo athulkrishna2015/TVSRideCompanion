@@ -25,6 +25,16 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.4.0 — 2026-12-24 (versionCode 64)
+
+One-screen first-run intro before the permission prompts, plus 7 more changes.
+
+- New: **ui:** One-screen first-run intro before the permission prompts
+- Fixed: **ui:** Pass flattened component name to notification listener settings
+- Fixed: **session:** Fold Jupiter ECONOMY_STATUS into tripStatus
+- Fixed: **nav:** Street names alone never resolve a maneuver pictogram
+- Internal: 4 changes (ci, test); the release notes list them all.
+
 ## v4.3.0 — 2026-12-23 (versionCode 63)
 
 Manual map rotation, multiple stops, OSM editor links; Ko-fi support card, plus 14 more changes.
