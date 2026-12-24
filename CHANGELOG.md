@@ -25,6 +25,12 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.4.1 — 2026-12-24 (versionCode 65)
+
+Carried zero economy/top-speed bytes are not readings.
+
+- Fixed: **session:** Carried zero economy/top-speed bytes are not readings
+
 ## v4.4.0 — 2026-12-24 (versionCode 64)
 
 One-screen first-run intro before the permission prompts, plus 7 more changes.
