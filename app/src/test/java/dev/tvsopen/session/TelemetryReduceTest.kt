@@ -120,15 +120,6 @@ class TelemetryReduceTest {
     }
 
     @Test
-    fun `jupiter economy byte folds into tripStatus`() {
-        // Jupiter PRIMARY names byte 8 ECONOMY_STATUS where Ntorq names it
-        // TRIP_STATUS (same eco/power byte); the reducer must read either.
-        val jupiterFrame = jupiter110.decode(hex(sm1))!!
-        assertEquals(1, Telemetry().reduce(jupiterFrame, fuelLowNibble = false, nowMillis = 1L).tripStatus)
-        assertEquals(1, populated.reduce(jupiterFrame, fuelLowNibble = false, nowMillis = 1L).tripStatus)
-    }
-
-    @Test
     fun `fuel in range renders, low nibble only`() {
         val full = "5A 10 00 00 00 00 16 00 00 00 00 00 00 00 00 00 00 00 00 FF"
         val empty = "5A 10 00 00 00 00 F0 00 00 00 00 00 00 00 00 00 00 00 00 FF"
@@ -159,9 +150,13 @@ class TelemetryReduceTest {
     }
 
     @Test
-    fun `jupiter 0x10 has no trip status so that field is left alone`() {
+    fun `jupiter 0x10 economy byte folds into tripStatus`() {
+        // Pins the revised behaviour (was: left alone at the populated 2).
+        // Jupiter PRIMARY names byte 8 ECONOMY_STATUS where Ntorq names it
+        // TRIP_STATUS; same eco/power byte, so the reducer reads either.
         val t = populated.reduce(jupiter110.decode(hex(sm1))!!, false, 1_000L)
-        assertEquals(2, t.tripStatus)
+        assertEquals(1, t.tripStatus)
+        assertEquals(1, Telemetry().reduce(jupiter110.decode(hex(sm1))!!, false, 1L).tripStatus)
         assertEquals(42, t.speedKmh)
         assertEquals(3098.0, t.odometerKm!!, 0.0)
         assertNull(t.fuelBars) // raw 0x13 = 19
