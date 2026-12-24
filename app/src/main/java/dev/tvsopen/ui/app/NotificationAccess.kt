@@ -33,7 +33,9 @@ internal object NotificationAccess {
     fun openSettings(ctx: Context) {
         val component = ComponentName(ctx, MapsNotificationListener::class.java)
         val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component)
+            // Settings reads this extra as a flattened String; a ComponentName
+            // parcelable is ignored and the detail page never opens.
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
         runCatching { ctx.startActivity(detail) }.onFailure {
             runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 .onFailure {
