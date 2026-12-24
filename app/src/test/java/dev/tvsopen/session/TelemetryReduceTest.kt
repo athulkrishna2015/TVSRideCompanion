@@ -233,6 +233,38 @@ class TelemetryReduceTest {
     }
 
     @Test
+    fun `zero economy slots are not carried readings`() {
+        // The 150 SX sends 0x19 with idx 8/9/11-12 permanently zero
+        // (issue #43): zero must not invent a 0 kmpl reading, and must
+        // not erase one a nonzero frame established.
+        val sxZero = "5A 19 00 00 00 02 00 00 00 00 00 00 00 01 00 00 00 07 00 FF"
+        val t = Telemetry().reduce(ntorqFrame(sxZero), fuelLowNibble = true, nowMillis = 1_000L)
+        assertNull(t.avgEconomyKmpl)
+        assertNull(t.instantEconomyKmpl)
+        assertNull(t.distanceToEmptyKm)
+
+        val real = Telemetry().reduce(ntorqFrame(sm3), fuelLowNibble = true, nowMillis = 1L)
+        val after = real.reduce(ntorqFrame(sxZero), fuelLowNibble = true, nowMillis = 2L)
+        assertEquals(45, after.avgEconomyKmpl)
+        assertEquals(52, after.instantEconomyKmpl)
+        assertEquals(150, after.distanceToEmptyKm)
+    }
+
+    @Test
+    fun `zero top speed byte is not a carried reading`() {
+        // The SX keeps 5A 10 byte 9 at 0 even at 76 km/h (issue #43);
+        // sm1 carries 0x5C = 92 there on a cluster that offers it.
+        val zeroTop = "5A 10 4C 00 79 04 13 1E 01 00 65 00 00 49 00 30 39 0F A0 FF"
+        val t = Telemetry().reduce(ntorqFrame(zeroTop), fuelLowNibble = true, nowMillis = 1_000L)
+        assertEquals(76, t.speedKmh)
+        assertNull(t.topSpeedKmh)
+
+        val real = Telemetry().reduce(ntorqFrame(sm1), fuelLowNibble = true, nowMillis = 1L)
+        assertEquals(92, real.topSpeedKmh)
+        assertEquals(92, real.reduce(ntorqFrame(zeroTop), fuelLowNibble = true, nowMillis = 2L).topSpeedKmh)
+    }
+
+    @Test
     fun `engine frame sets temperature and battery only`() {
         // sm4 byte 8 is raw 85; SM4 decodes it with the vendor −40 °C
         // encoding, so the snapshot carries 45.

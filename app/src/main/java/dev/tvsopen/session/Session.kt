@@ -144,7 +144,11 @@ internal fun Telemetry.reduce(
             // Jupiter's PRIMARY layout; same eco/power byte, two names.
             tripStatus = (frame.field(Field.TRIP_STATUS)
                 ?: frame.field(Field.ECONOMY_STATUS))?.toInt() ?: cur.tripStatus,
-            topSpeedKmh = frame.field(Field.TOP_SPEED)?.toInt() ?: cur.topSpeedKmh,
+            // A carried 0 means the cluster does not offer the field (the
+            // 150 SX sends top-speed byte 9 as 0 at any speed, issue #43),
+            // not a 0 km/h top speed: keep the last reading, or null.
+            topSpeedKmh = frame.field(Field.TOP_SPEED)?.toInt()
+                ?.takeIf { it > 0 } ?: cur.topSpeedKmh,
             throttlePercent = scaled(Field.THROTTLE_POSITION, 2.0)?.toInt()
                 ?: cur.throttlePercent,
             timeTo60Sec = scaled(Field.TIME_60KMPH, 10.0)
@@ -166,13 +170,17 @@ internal fun Telemetry.reduce(
             lastFrameAt = now,
         )
 
+        // The 150 SX transmits 0x19 regularly but with the economy and
+        // distance-to-empty slots permanently zero (issue #43, 8,056
+        // frames). A carried 0 is "not offered", not a 0 kmpl reading:
+        // keep the last reading, or null, which renders as "—".
         0x19 -> cur.copy(
             avgEconomyKmpl = frame.field(Field.AVERAGE_FUEL_ECONOMY)?.toInt()
-                ?: cur.avgEconomyKmpl,
+                ?.takeIf { it > 0 } ?: cur.avgEconomyKmpl,
             instantEconomyKmpl = frame.field(Field.INSTANTANEOUS_FUEL_ECONOMY)?.toInt()
-                ?: cur.instantEconomyKmpl,
+                ?.takeIf { it > 0 } ?: cur.instantEconomyKmpl,
             distanceToEmptyKm = frame.field(Field.DISTANCE_TO_EMPTY)?.toInt()
-                ?: cur.distanceToEmptyKm,
+                ?.takeIf { it > 0 } ?: cur.distanceToEmptyKm,
             lastFrameAt = now,
         )
 
