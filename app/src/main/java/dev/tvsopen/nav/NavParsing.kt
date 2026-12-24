@@ -88,6 +88,21 @@ object NavParsing {
     private val DISTANCE_RE =
         Regex("""(\d+(?:[.,]\d+)?)\s*(km|mi|ft|m)(?![A-Za-z])""", RegexOption.IGNORE_CASE)
 
+    /**
+     * A street field may carry an instruction instead of a place name for
+     * providers that put the words in the text slot. Only verb-led shapes
+     * count as instructions there: a place name like "Sharp Left Road" or
+     * "U-turn Road" must not resolve a pictogram on its own. `turn` needs
+     * the lookbehind so the hyphenated noun in "U-turn Road" does not pass
+     * as the verb. The resolver rules themselves are unchanged — pinned by
+     * ManeuverResolverPinTest, including bare shapes like "Sharp left onto
+     * MG Rd" when they arrive in the maneuver slot.
+     */
+    private val STREET_INSTRUCTION_RE = Regex(
+        """(?<![\w-])(?:turn|bear|keep|take|make|perform|head|continue|merge|gira|toma|mant[eé]n|contin[uú]a)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** `1 min`, `25 mins`, `1 hr`, `2 hours`, `1 h 25 min`, `2 horas`. */
     private val ETA_RE = Regex(
         """(\d+)\s*(min|mins|minute|minutes|minuto|minutos|hr|hrs|hour|hours|hora|horas|h)(?![A-Za-z])""",
@@ -165,9 +180,11 @@ object NavParsing {
             // Tier 2 resolution: the cluster icon table is closed, so fall back
             // to the words when the provider gives us no usable icon.
             // Prefer the maneuver: an arrival-clock sub-text must not override
-            // the live turn with a destination pictogram.
+            // the live turn with a destination pictogram. The street slot is
+            // only consulted when it looks like an instruction, not a name.
             pictogram = ManeuverResolver.fromText(maneuver)
-                ?: ManeuverResolver.fromText(street),
+                ?: street.takeIf { STREET_INSTRUCTION_RE.containsMatchIn(it) }
+                    ?.let { ManeuverResolver.fromText(it) },
         )
     }
 

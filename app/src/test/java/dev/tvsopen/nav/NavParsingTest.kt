@@ -9,6 +9,7 @@
 package dev.tvsopen.nav
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,6 +39,27 @@ class NavParsingTest {
         val p = NavParsing.parse("550 m", "Example Road", "", "1:58 PM")
         assertEquals("", p.maneuver)
         assertEquals("Example Road", p.street)
+    }
+
+    @Test
+    fun `a place name alone never resolves a pictogram from the street`() {
+        // The street slot holds a road name for the Google Maps shape; a name
+        // that merely contains a maneuver word is not an instruction. The
+        // resolver rules keep matching these words in the maneuver slot.
+        for (road in listOf("Sharp Left Road", "Left Road", "Right Avenue", "U-turn Road", "Slight Right Lane")) {
+            val p = NavParsing.parse("550 m", road, "", "1:58 PM")
+            assertEquals(road, p.street)
+            assertNull(p.pictogram)
+        }
+    }
+
+    @Test
+    fun `an instruction carried in the street slot still resolves`() {
+        // Providers that put the words in the text slot instead of the title.
+        val sharp = NavParsing.parse("550 m", "Turn sharp left onto MG Rd", "", "")
+        assertEquals(1, sharp.pictogram)
+        val fork = NavParsing.parse("550 m", "Keep left at the fork", "", "")
+        assertEquals(15, fork.pictogram)
     }
 
     @Test
