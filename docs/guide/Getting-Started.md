@@ -42,6 +42,25 @@ map screen**, only after foreground location exists — Android ignores it
 when batched with the foreground ask. It keeps guidance running with the
 screen off.
 
+### If the connection or mirroring drops in the background (OEM battery savers)
+
+Some Android skins kill background Bluetooth services and notification
+listeners aggressively. The app works either way once foregrounded, but
+for screen-off riding on those devices:
+
+- **Samsung One UI:** Apps → TVSRide → Battery → **Unrestricted**.
+  Also re-check Notification access stayed on after updates.
+- **Xiaomi / Redmi / POCO (MIUI / HyperOS):** enable **Auto-start** for
+  TVSRide and set its Battery saver to **No restrictions**
+  (App info → Battery).
+- **Realme UI / Oppo ColorOS:** allow **auto-launch / background
+  activity** for TVSRide in App management, with battery set to
+  **No restrictions**.
+
+Menu names vary by version. In-app shortcut: the **More → Keep the
+connection alive** card links to battery settings and shows whether
+optimisation is exempted.
+
 ## Connecting to your scooter
 
 1. Ignition on, cluster awake.

@@ -144,6 +144,12 @@ key: uninstall it once, after backing up the log.
   merge of the release PR. Never publish any other way: no `gh release create`,
   no *Draft a new release* in the UI. Those skip the signing check, the
   checksums, the attestation and the notes.
+- **Docs move with features.** When a release changes rider-facing
+  behaviour, update the README (screenshots, compatibility summary; the
+  version line is automated) and the wiki sources in `docs/guide/` in
+  the same change — the *Sync wiki* workflow publishes them, and the
+  vehicle compatibility matrix (README summary + wiki page) is the
+  first place support claims go stale.
 - **Never delete a published release.**
 - A tag push on its own publishes nothing: its build only attaches an artifact.
 

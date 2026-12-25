@@ -3,6 +3,30 @@
 TVSRide drives the cluster's navigation display two ways, into the same
 HUD pipeline. Pick whichever fits the ride.
 
+## The cluster display
+
+The Ntorq rows are asymmetric, and the two lines have different owners:
+
+- **Line 1 — 10 characters, firmware-rendered.** The cluster itself
+  draws the distance-to-turn integer and the pictogram from the control
+  frame (`0x5A 0x4E`). App text does not belong here.
+- **Line 2 — 12 characters, app text** (`0x5B 0x4F`). Within 1 km of the
+  turn it carries a countdown phrase with its arrow (`LFT<- 200M` …
+  `LFT<- NOW`); beyond 1 km it rolls the street name.
+
+All text is sanitised to plain ASCII before it is written: letters,
+digits, space and `+ - < > ^` survive; accented characters fold to
+plain ASCII (so Spanish instructions — `gira a la izquierda`,
+`Llegada: …` — work), emoji and symbols become `X`, and any other
+separator collapses to a single space. The cluster cannot render
+Indic or emoji glyphs, so mixed-script street names arrive folded
+rather than as mojibake.
+
+Incoming `geo:` and Google Maps links shared into TVSRide open the
+in-app map (exact coordinates where the link carries them, place
+search where it doesn't) — see the map-links note under in-app
+navigation below.
+
 ## 1. Mirror your maps app (default)
 
 Start navigation in the maps app you already use — Google Maps, MapMyIndia,

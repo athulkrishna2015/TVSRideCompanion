@@ -18,13 +18,19 @@ servers, no telemetry upload.
 
 1. [Getting Started](Getting-Started) — install, the first-run intro,
    permissions, first connect.
-2. [Navigation](Navigation) — mirroring your maps app, and in-app navigation
-   with stops.
+2. [Navigation](Navigation) — mirroring your maps app, in-app navigation
+   with stops, and how the cluster display works.
 3. [Map and OpenStreetMap](Map-and-OpenStreetMap) — rotate, compass, scale
    bar, and using the OSM editor from the app (sign in, add places).
-4. [Troubleshooting](Troubleshooting) — scan finds nothing, guidance frozen
-   with the screen off, clock questions.
-5. [Support](Support) — support the project on Ko-fi.
+4. [Vehicle Compatibility](Vehicle-Compatibility-Matrix) — what works on
+   which bike, per model and year.
+5. [Privacy & Permissions](Privacy-and-Permissions) — every permission
+   explained, and exactly which hosts the in-app map talks to.
+6. [Troubleshooting](Troubleshooting) — scan finds nothing, pairing fails,
+   guidance frozen with the screen off, clock questions.
+7. [Contributing a New Vehicle](Contributing-a-New-Vehicle) — capture a
+   frame log that actually settles a model's support row.
+8. [Support](Support) — support the project on Ko-fi.
 
 ## Good to know
 

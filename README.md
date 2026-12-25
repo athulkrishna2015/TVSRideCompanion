@@ -5,6 +5,11 @@ Apache, Raider, iQube. Speaks the instrument cluster's Bluetooth LE protocol
 directly and mirrors turn-by-turn navigation from **whatever maps app you
 already use**, with **no TVS account, no TVS servers, and no telemetry upload**.
 
+[![Latest release](https://img.shields.io/github/v/release/athulkrishna2015/TVSRideCompanion)](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest)
+[![CI](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml/badge.svg)](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml)
+![Android 8.0+ (API 26+)](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84)
+[![Licence](https://img.shields.io/badge/licence-non--commercial-lightgrey)](LICENSE)
+
 ```
 Google Maps / MapMyIndia / Organic Maps / Waze
         │  (notification, read-only)
@@ -53,17 +58,16 @@ identifiers: the cluster MAC is redacted wherever the UI shows it. The More
 shot is cropped from the full-length capture to the Connection section,
 where the link cadence settings live.
 
-| First-run intro | Home |
-| :--- | :--- |
-| ![Intro](docs/screenshots/intro.png) | ![Home](docs/screenshots/home.png) |
+<p align="center">
+  <img src="docs/screenshots/intro.png" width="240" alt="First-run intro" />
+  <img src="docs/screenshots/home.png" width="240" alt="Home" />
+  <img src="docs/screenshots/overview.png" width="240" alt="Overview, disconnected" />
+  <img src="docs/screenshots/log.png" width="240" alt="Frame log" />
+</p>
 
-| Overview | More |
-| :--- | :--- |
-| ![Overview](docs/screenshots/overview.png) | ![More](docs/screenshots/more.png) |
-
-| Frame log | |
-| :--- | :--- |
-| ![Log](docs/screenshots/log.png) | |
+More and Scan captures live in the screenshot-test baselines
+(`app/src/test/screenshots/`); the crops above are the four screens a
+new rider meets first.
 
 Overview is the interesting one when disconnected: every tile reads `—` and the
 fuel gauge says **No usable reading**. Neither is a placeholder. A tile showing
@@ -126,6 +130,19 @@ capture and debugging — it costs battery, so turn it off again afterwards.
 - **Release:** download `TVSRide-v<version>.apk` from the [latest GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest) and install it (`adb install -r TVSRide-v<version>.apk`, or open it on the phone). Each release lists its changes, and carries `SHA256SUMS` and a build-provenance attestation (`gh attestation verify <apk> -R athulkrishna2015/TVSRideCompanion`).
 - **Development build (every push/PR):** open the latest successful [*Build, test and release* run](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml) and download the **`apk`** artifact (`TVSRide-v<version>-<commit>.apk`). Releases and these builds are both debuggable on purpose, so `run-as` can pull the on-device log.
 
+### Quick start (first ride)
+
+1. Install the APK. First launch shows a one-screen intro, then the
+   permission prompts (declining the optional ones never blocks
+   connecting).
+2. Ignition on; hold **MODE** ~5 s until the cluster reads **BT Pair**.
+3. Scan, pick your model if the guess looks wrong, **Pair**, then
+   **Connect**.
+4. For turn-by-turn mirroring, enable **Notification access** in system
+   Settings — a separate toggle no runtime dialog can grant (**More →
+   Permissions** links there). Full walkthrough, including OEM battery
+   settings: [Getting Started](https://github.com/athulkrishna2015/TVSRideCompanion/wiki/Getting-Started).
+
 ## Support this project
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D1D01W6NQT)
@@ -165,22 +182,11 @@ were all found. None of them were visible to any test.
 ### Connected, and what that changed
 
 A Bluetooth connection to a real Ntorq 125 corrected more assumptions
-than it confirmed:
-
-- **The cluster advertises no service UUID.** A scan filtered on the documented
-  UUID finds nothing. It has to be found by name.
-- **No pair mode and no bonding are needed**, and the cluster sends **no `9B F2`
-  challenge** — the handshake is implemented and unused on this vehicle.
-- **The transcribed frame table is partly wrong.** `0x16` arrives nearly as often
-  as the speedometer and is not in it; `0x19` is listed and never arrives.
-- **Multi-byte fields were read little-endian** while the cluster sends
-  big-endian. The odometer read ~279,000 km on a bike ridden ~16,600 km.
-- **Navigation mirroring had never sent a frame.** The bridge was handed a null
-  instruction on every frame, and the UI strip read a different flow, so it
-  *looked* end-to-end on the phone while having never once run over BLE.
-
-Every one of those produced a screen that looked right. That is the argument for
-reading the raw bytes rather than trusting the display.
+than it confirmed — no service UUID advertised, no bonding or `9B F2`
+challenge on the development bike, big-endian (not little-endian)
+multi-byte fields, and a partly wrong transcribed frame table. The
+full field lessons, and how to capture a log that settles a new model,
+live in [Contributing a New Vehicle](https://github.com/athulkrishna2015/TVSRideCompanion/wiki/Contributing-a-New-Vehicle).
 
 Still unconfirmed: caller ID/SMS end to end, wrap/scroll behaviour of text
 longer than the 12-character line 2, and how the cluster renders the 17-byte
@@ -213,10 +219,6 @@ A first launch now works end to end without touching a switch:
   with no model in it, so the name-based guess resolves to `UNKNOWN`, which
   selects a driver with no frame table, no navigation and no caller ID — a
   connection that looks successful while decoding nothing.
-- **First run asks for the permission set up front.** Bluetooth and optional
-  caller-ID permissions are requested together; notification access is a
-  separate Settings toggle because Android does not grant it through a runtime
-  permission dialog. Declining caller-ID access does not block BLE/navigation.
 - **The scan filter and chosen model are remembered.** The default filter is
   off; a user's filter toggle and per-scooter model selection are persisted so
   reopening Scan does not silently reset either one.
@@ -228,13 +230,11 @@ if one is set. The More screen has a **Console greeting** editor (up to 17
 characters). Saving sends the name at once when connected, otherwise on the
 next connection; clearing it restores `HELLO RIDER`, which needs no frame.
 
-The packet ID is verified three independent ways, after two guessed values
-were written and reverted rather than shipped: v2.13.0's
-`createRiderNameArray` inlines `{91, 82}` in its bytecode, v8.14.1's equivalent
-emits a `[5B 52]` array-data payload, and `NtorqMobileToCluster.sendRiderName`
-calls `createMobileToClusterArray(name, DATA_ID_52)` with `DATA_ID_52 = 82`
-stated symbolically. The frame is `0x5B 0x52` with the standard sanitised
-17-character payload — the same builder as every other text row.
+The packet ID is verified three independent ways against vendor builds
+(v2.13.0 bytecode, v8.14.1 array payload, and `DATA_ID_52 = 82` stated
+symbolically in `NtorqMobileToCluster.sendRiderName`) — after two guessed
+values were written and reverted rather than shipped. The frame is
+`0x5B 0x52` with the standard sanitised 17-character payload.
 
 ---
 
@@ -262,25 +262,10 @@ It reproduces what the vehicle *does*, not what the protocol transcription says:
 no service UUID in the advertisement, no `9B F2` challenge, no `5A 19`, plus the
 all-zero frames that arrive at connect time. Each is switchable, so the app can
 be tested against a cluster that does something the real one does not — which is
-how you find out whether it copes.
-
-Two observations documented by the simulator project:
-
-- **The alpha-numeric row layout is asymmetric**, previously "unconfirmed" above.
-  Per the cluster reference supplied for the display: **line 1 has 10 characters;
-  line 2 has 12**. The simulator models this asymmetry rather than assuming a
-  uniform grid. `PacketBuilder` carries 17 characters in its fixed-size text
-  field. That exceeds line 1 and also exceeds line 2 when sent as one line. How
-  the real cluster places, wraps, scrolls or truncates the packet still needs a
-  live hardware capture. The simulator wraps text into 10 characters on line 1
-  and up to 12 on line 2 as a useful development model, not as a claim that the
-  real firmware wraps identically.
-- **The outbound byte order is still UNVERIFIED.** `PacketBuilder` writes
-  big-endian — consistent with every inbound field and the vendor's own parser —
-  but the one captured outbound control frame looks little-endian: `26 02` is
-  550 m little-endian and 9730 m big-endian. No capture has shown which form the
-  cluster accepts, so `tools/ntorq-bridge.py` decodes both and labels the gap.
-  See `docs/PROTOCOL.md` §4c for the evidence; this is not hardware verification.
+how you find out whether it copes. Two open questions it encodes as its own
+behaviour: the asymmetric 10/12-character row layout (simulator model, not
+hardware-verified wrap behaviour) and the outbound byte order (unverified;
+see [docs/SIMULATOR.md](docs/SIMULATOR.md)).
 
 There is also an **in-repo bridge** for this app's Ntorq driver:
 `tools/ntorq-bridge.py` talks to a controller over `ws://127.0.0.1:8766`,
@@ -290,13 +275,6 @@ decodes the app's outbound writes. Connect to it from the app's Scan screen
 (default “Only SmartXonnect” off). It is a development aid for app-level checks,
 not evidence that a real cluster accepts a frame; see
 [docs/SIMULATOR.md](docs/SIMULATOR.md).
-
-**Display-geometry caveat:** the simulator now models an asymmetric display
-(line 1 = 10, line 2 = 12). The manual's rendered navigation strings show a
-12-character row 2 (`docs/NAVIGATION.md`). Until a live cluster capture confirms
-the wrapping/layout behavior, the app's `RowChars.NTORQ_LINE_1 = 10` and
-`RowChars.NTORQ_LINE_2 = 12` model the requested simulator geometry but are not
-hardware-verified.
 
 ---
 
@@ -353,6 +331,20 @@ Adding a model means writing one `ProtocolDriver`. The transport does not change
 - **Back to exit** — Back returns to Home, then asks: `Stop & exit` or
   `Keep running`. Back again dismisses, so mashing Back never stops the link
 
+### Vehicle compatibility summary
+
+| Model | Status | Notes |
+| :--- | :--- | :--- |
+| Ntorq 125 Race | Tested on hardware | Primary development vehicle; telemetry + navigation confirmed |
+| Ntorq 150 SX (non-TFT) | Community tested | Telemetry confirmed; economy slots are permanent zeros, so those cards show `—` |
+| Ntorq 150 TFT | Implemented | Vendor layouts; pictogram table still needs hardware confirmation |
+| Jupiter 110 / 125 | Implemented, untested here | Driver dex-verified; no live capture yet — frame logs welcome |
+| Raider 125 / 180 | Experimental | Shares the Ntorq driver per TVS's own configuration |
+| Apache RTR 160 / 180 | Connects, raw frames only | No decode driver yet |
+| iQube / U388 / U399 / unknown | Connects, raw frames only | Generic fallback |
+
+Full per-feature matrix: [Vehicle Compatibility](https://github.com/athulkrishna2015/TVSRideCompanion/wiki/Vehicle-Compatibility-Matrix).
+
 Range and fuel-economy figures are decoded from the `0x19` frame and shown
 only when the cluster sends nonzero values. Clusters that never send
 `0x19`, or send it with permanently zero economy slots (the 150 SX does —
@@ -366,7 +358,15 @@ cluster.
 
 ## Build
 
-Builds are CI-only on this machine — CI is the compiler. A push runs
+On your own machine (JDK 21, Android SDK 34):
+
+```bash
+git clone https://github.com/athulkrishna2015/TVSRideCompanion.git
+cd TVSRideCompanion
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+Builds are CI-only on the maintainer's machine — CI is the compiler. A push runs
 `:app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleDebug`
 in `.github/workflows/android.yml` (*Build, test and release*), asserts the
 merged permission set **exactly** (`CALL_PHONE` stays absent), and attaches
