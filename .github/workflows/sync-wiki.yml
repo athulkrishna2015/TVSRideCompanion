@@ -1,21 +1,34 @@
 name: Sync wiki
 
-# docs/wiki/ in this repo is the source for the GitHub Wiki pages.
-# Edit pages there (by pull request), never only on the wiki itself;
-# a push touching docs/wiki/ mirrors them here. Deletions mirror too:
-# a page removed from docs/wiki/ is removed from the wiki.
+# The GitHub Wiki is mirrored from docs/ in this repo — one source, no
+# second copy to drift:
+#
+#   docs/guide/*.md   rider guides, published under their own names
+#                     (Home, Getting-Started, Navigation, ...)
+#   docs/<NAME>.md    selected developer docs, published by basename
+#
+# docs/NAVIGATION.md is deliberately not published: wiki page names are
+# case-insensitive, so it would collide with the rider Navigation page.
+# It stays a repo-only developer doc. Gitignored local docs
+# (PROTOCOL.md, FORUM_POSTS.md) are never in a checkout and cannot leak.
+#
+# Edit pages here by pull request, never only on the wiki itself.
+# A push touching docs/ mirrors the set; wiki pages whose source was
+# removed are deleted. Wiki pushes do not trigger workflows, so this
+# cannot loop.
 
 on:
   push:
     branches: [master]
-    paths: ['docs/wiki/**', '.github/workflows/sync-wiki.yml']
+    paths:
+      - 'docs/guide/**'
+      - 'docs/*.md'
+      - '.github/workflows/sync-wiki.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# Wiki pushes do not trigger workflows, so this cannot loop; serialise
-# anyway so two quick pushes cannot race the wiki repo.
 concurrency:
   group: sync-wiki
   cancel-in-progress: false
@@ -38,14 +51,23 @@ jobs:
       - name: Mirror pages
         run: |
           set -euo pipefail
-          # Copy every page over, then remove wiki-only pages (markdown
-          # only: anything else in the wiki repo, e.g. uploaded images
-          # referenced by name, is left alone).
-          cp main/docs/wiki/*.md wiki/
+          # Rider guides keep their wiki names.
+          cp main/docs/guide/*.md wiki/
+          # Selected developer docs publish under their own names.
+          for f in BUILD CAPTURE KNOWN_ISSUES RELEASING SCOPE SIMULATOR UI_REFERENCE; do
+            cp "main/docs/$f.md" "wiki/$f.md"
+          done
+          # Remove wiki pages whose source no longer exists. Markdown
+          # only: anything else in the wiki repo (e.g. uploaded images)
+          # is left alone.
+          managed=" $(ls main/docs/guide/ | grep '\.md$' | tr '\n' ' ')BUILD.md CAPTURE.md KNOWN_ISSUES.md RELEASING.md SCOPE.md SIMULATOR.md UI_REFERENCE.md "
           shopt -s nullglob
           for f in wiki/*.md; do
             b=$(basename "$f")
-            if [ ! -f "main/docs/wiki/$b" ]; then rm "$f"; fi
+            case "$managed" in
+              *" $b "*) ;;
+              *) echo "removing $b"; rm "$f" ;;
+            esac
           done
 
       - name: Commit and push if changed
@@ -59,5 +81,5 @@ jobs:
             echo "wiki already in sync"
             exit 0
           fi
-          git commit -m "Sync wiki from docs/wiki (main ${GITHUB_SHA})"
+          git commit -m "Sync wiki from docs/ (main ${GITHUB_SHA})"
           git push

@@ -165,7 +165,10 @@ Two consequences that cost a wrong tile each:
   indexes 11–12, but the cluster has no element for it. It is an app or cloud
   figure, and this app has neither. Same for `AVERAGE_FUEL_ECONOMY`. The manual
   goes further and tells riders not to derive mileage from the fuel gauge at
-  all. Neither is shown.
+  all. Neither is shown on the cluster. On the phone's Overview they are
+  shown when the cluster actually sends nonzero `0x19` values; the 150 SX
+  sends those slots as permanent zeros, which the app treats as no
+  reading rather than a 0 (issue #43).
 - **The fuel gauge has six bars, not five.** `FUEL_LEVEL` is a nibble; the
   dashboard now reports `n/6`. A clamp at 5 was silently discarding a full
   tank.

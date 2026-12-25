@@ -1,7 +1,7 @@
 # Testing with no scooter: simulators
 
-The rider's Ntorq is out of service and no Jupiter is available, so on-hardware
-verification is impossible right now. Two software paths stand in:
+Where no live cluster is available to test against, software stand-ins
+cover the gap. Two paths:
 
 | | Jupiter | Ntorq |
 | :--- | :--- | :--- |

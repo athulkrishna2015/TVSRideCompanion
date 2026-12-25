@@ -7,7 +7,7 @@ holding `TVSRide-v<version>-<sha>.apk`. Published versions also attach
 `TVSRide-v<version>.apk` and `SHA256SUMS` to their
 [GitHub Release](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest).
 It has been installed and driven on a real phone and connected to a real
-cluster; the scooter is currently out of service.
+cluster.
 
 The merged manifest declares `android.permission.INTERNET` **deliberately** for
 embedded map tiles, place search and routing (fixed hosts only). CI asserts it
