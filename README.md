@@ -382,7 +382,7 @@ published only through the release flow in
 
 | File | Contents |
 | :--- | :--- |
-| [GitHub Wiki](https://github.com/athulkrishna2015/TVSRideCompanion/wiki) | rider-facing guides: getting started, navigation, map features, troubleshooting |
+| [GitHub Wiki](https://github.com/athulkrishna2015/TVSRideCompanion/wiki) | rider-facing guides: getting started, navigation, map features, troubleshooting — sources in `docs/wiki/`, mirrored by the *Sync wiki* workflow |
 | [docs/SCOPE.md](docs/SCOPE.md) | what this project is and deliberately is not |
 | `docs/PROTOCOL.md` (local-only, not committed) | the BLE protocol, with per-fact provenance |
 | [docs/NAVIGATION.md](docs/NAVIGATION.md) | navigation architecture, pictogram tables, cluster display zones |

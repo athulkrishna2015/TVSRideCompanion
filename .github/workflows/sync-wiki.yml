@@ -1,0 +1,63 @@
+name: Sync wiki
+
+# docs/wiki/ in this repo is the source for the GitHub Wiki pages.
+# Edit pages there (by pull request), never only on the wiki itself;
+# a push touching docs/wiki/ mirrors them here. Deletions mirror too:
+# a page removed from docs/wiki/ is removed from the wiki.
+
+on:
+  push:
+    branches: [master]
+    paths: ['docs/wiki/**', '.github/workflows/sync-wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Wiki pushes do not trigger workflows, so this cannot loop; serialise
+# anyway so two quick pushes cannot race the wiki repo.
+concurrency:
+  group: sync-wiki
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: main
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: wiki
+
+      - name: Mirror pages
+        run: |
+          set -euo pipefail
+          # Copy every page over, then remove wiki-only pages (markdown
+          # only: anything else in the wiki repo, e.g. uploaded images
+          # referenced by name, is left alone).
+          cp main/docs/wiki/*.md wiki/
+          shopt -s nullglob
+          for f in wiki/*.md; do
+            b=$(basename "$f")
+            if [ ! -f "main/docs/wiki/$b" ]; then rm "$f"; fi
+          done
+
+      - name: Commit and push if changed
+        working-directory: wiki
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "wiki already in sync"
+            exit 0
+          fi
+          git commit -m "Sync wiki from docs/wiki (main ${GITHUB_SHA})"
+          git push
