@@ -62,7 +62,6 @@ where the link cadence settings live.
   <img src="docs/screenshots/intro.png" width="240" alt="First-run intro" />
   <img src="docs/screenshots/home.png" width="240" alt="Home" />
   <img src="docs/screenshots/overview.png" width="240" alt="Overview, disconnected" />
-  <img src="docs/screenshots/log.png" width="240" alt="Frame log" />
 </p>
 
 More and Scan captures live in the screenshot-test baselines
