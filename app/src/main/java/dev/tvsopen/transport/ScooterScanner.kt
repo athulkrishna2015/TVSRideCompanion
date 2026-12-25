@@ -91,7 +91,7 @@ data class ScanState(
      * applies to the *advertisement packet*. This cluster advertises **no
      * service UUID at all** — that is why a UUID-filtered scan of the rider's
      * own Ntorq finds nothing at all, and why the app has to find it by name
-     * (`TVSBT…`).
+     * (`TVSBT…`, older clusters `TVSLE…`).
      *
      * Defaulting this on therefore made the scan screen find no clusters, on the
      * one vehicle that is known to work. The cost of off is a longer result list
@@ -311,15 +311,17 @@ class ScooterScanner(private val context: Context) {
         private const val STALE_AFTER_MS = 8_000L
 
         /**
-         * Advertised names of TVS clusters look like `TVS BT…`.
+         * Advertised names of TVS clusters look like `TVS BT…` on the
+         * clusters measured here, and `TVSLE…` on older ones (a 2018
+         * Ntorq 125 Race Edition advertising `TVSLE00494421`, issue #41 —
+         * it classified as "not a cluster" and preselected no model until
+         * this also matched `LE`).
          *
-         * **Inferred, not measured** — this comes from community accounts of
-         * pairing, not from a cluster seen in a scan record. It is therefore a
-         * second signal alongside the service UUID rather than a replacement for
-         * it, and the scan UI labels which one matched. If the real prefix
-         * differs this simply never fires; it cannot hide a device, only ever
-         * add a possibly-false one.
+         * A weaker signal alongside the service UUID rather than a
+         * replacement for it, and the scan UI labels which one matched.
+         * It cannot hide a device, only ever add a possibly-false one.
+         * Internal for the JVM pin test.
          */
-        private val CLUSTER_NAME_RE = Regex("""\bTVS\s*BT""", RegexOption.IGNORE_CASE)
+        internal val CLUSTER_NAME_RE = Regex("""\bTVS\s*(?:BT|LE)""", RegexOption.IGNORE_CASE)
     }
 }

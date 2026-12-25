@@ -214,7 +214,7 @@ class ScooterPairing(private val context: Context) {
         "Turn the ignition on",
         "Hold the MODE button on the switchgear for about 5 seconds",
         "The cluster screen should show “BT Pair” — that is the signal to scan",
-        "The scooter appears as “TVS BT…” — pick it, pair, then connect",
+        "The scooter appears as “TVS BT…” (older clusters: “TVSLE…”) — pick it, pair, then connect",
         "Still nothing? Disconnect the battery and reconnect it, which also " +
             "forces pair mode",
     )
