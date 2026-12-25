@@ -37,7 +37,7 @@ how releases are made is in [docs/RELEASING.md](docs/RELEASING.md).
 | Text sanitiser | fixed on hardware — punctuation no longer becomes `X` |
 | Cluster alpha-numeric rows | asymmetric: 10-char firmware line 1, 12-char app text line 2 (confirmed on hardware) |
 | UI | adapted Material 3, light/dark/auto, **running on device** |
-| Tests | 800+ JVM test methods (protocol, nav, transport, UI), run in CI |
+| Tests | 860+ JVM test methods (protocol, nav, transport, UI), run in CI |
 | APK analysis | complete for the protocol packages |
 
 The handshake, GATT and navigation layouts are cross-checked against **two**
@@ -46,19 +46,24 @@ both are documented rather than silently merged.
 
 ### Screenshots
 
-Rendered disconnected by the screenshot tests (1080×2400) — which is also the
-state a new user sees first. No location, no street names, no device
+Rendered disconnected by the screenshot tests (1080×2400). A genuinely new
+user sees the intro first; the screens behind it are the state after the
+prompts. No location, no street names, no device
 identifiers: the cluster MAC is redacted wherever the UI shows it. The More
 shot is cropped from the full-length capture to the Connection section,
 where the link cadence settings live.
 
-| Home | Overview |
+| First-run intro | Home |
 | :--- | :--- |
-| ![Home](docs/screenshots/home.png) | ![Overview](docs/screenshots/overview.png) |
+| ![Intro](docs/screenshots/intro.png) | ![Home](docs/screenshots/home.png) |
 
-| More | Frame log |
+| Overview | More |
 | :--- | :--- |
-| ![More](docs/screenshots/more.png) | ![Log](docs/screenshots/log.png) |
+| ![Overview](docs/screenshots/overview.png) | ![More](docs/screenshots/more.png) |
+
+| Frame log | |
+| :--- | :--- |
+| ![Log](docs/screenshots/log.png) | |
 
 Overview is the interesting one when disconnected: every tile reads `—` and the
 fuel gauge says **No usable reading**. Neither is a placeholder. A tile showing
@@ -146,8 +151,7 @@ Bitcoin and Ethereum-on-Base QR codes.
 
 Those are two different claims and it is worth keeping them apart: the app has
 been driven on a real phone many times, and the owner's own Ntorq 125 was
-connected on real hardware (below). The cluster is currently out of service, so no
-further hardware pass is possible.
+connected on real hardware (below).
 
 CI runs `:app:detekt :app:lintDebug :app:verifyRoborazziDebug
 :app:assembleDebug` and asserts the merged manifest's permission set
@@ -186,6 +190,10 @@ rider-name payload (its packet ID `0x5B 0x52` is settled, verified three ways).
 
 A first launch now works end to end without touching a switch:
 
+- **A one-screen intro comes first.** Before any prompt, a short screen
+  explains why permissions are asked, how to put the scooter in BT pair
+  mode (MODE long-press until the cluster reads "BT Pair"), and that the
+  Log tab always records. Shown once, and re-openable from More → Help.
 - **Permissions are asked for up front**, in one sequence — Bluetooth,
   notifications, and the caller-ID set — plus a pointer to Notification access,
   which is a Settings toggle that no dialog in the app can grant. It matters
@@ -331,6 +339,10 @@ Adding a model means writing one `ProtocolDriver`. The transport does not change
 ## What it does
 
 - **Navigation on the cluster** from any maps app, no TVS account
+- **In-app navigation** — built-in OSM map (search, routing, north-up /
+  heading-up, an independent map dark mode) feeding the same cluster HUD
+- **First-run intro** — permissions, pair mode and the log explained on one
+  screen before the first prompt; re-openable from More → Help
 - **Find my scooter** — injects the flag into the keepalive packet
 - **Live telemetry** — speed, odometer, fuel, trip, engine temp, service status
 - **Find and connect** — unfiltered BLE scan by default (service-UUID filter available)
@@ -341,10 +353,11 @@ Adding a model means writing one `ProtocolDriver`. The transport does not change
 - **Back to exit** — Back returns to Home, then asks: `Stop & exit` or
   `Keep running`. Back again dismisses, so mashing Back never stops the link
 
-Telemetry is limited to values the Ntorq cluster is documented to display. TVS's
-own manual enumerates every display element, and **range and fuel economy are
-not among them** — they are app or cloud figures, and this app has neither. So
-they are decoded but not shown; see [docs/NAVIGATION.md](docs/NAVIGATION.md).
+Range and fuel-economy figures are decoded from the `0x19` frame and shown
+only when the cluster sends nonzero values. Clusters that never send
+`0x19`, or send it with permanently zero economy slots (the 150 SX does —
+issue #43), show `—` there instead of an invented `0`; see
+[docs/NAVIGATION.md](docs/NAVIGATION.md).
 The **low-fuel** and **engine warm-up/hot** labels are phone-side rule outputs
 computed from telemetry (with hysteresis); they are never written to the
 cluster.
