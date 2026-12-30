@@ -1,6 +1,7 @@
 name: Build, test and release
 
-# Build every push, PR and tag; attach the APK as a workflow artifact.
+# Build every push, PR and tag (docs-only changes excepted); attach the
+# APK as a workflow artifact.
 # GitHub Releases are NOT published automatically: never release a new
 # version without explicit owner permission for that specific version.
 # The v0.3.14, v4.0.0, v4.0.2 and v4.1.0 releases, and every later published
@@ -13,7 +14,15 @@ on:
   push:
     branches: [master]
     tags: ['v*']
+    # Docs-only pushes don't need a build. Path filters are not evaluated
+    # for tag pushes, so releases always build.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       publish_release:
