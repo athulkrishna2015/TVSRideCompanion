@@ -305,23 +305,8 @@ class RideService : android.app.Service() {
             ACTION_START_NAV -> bridge?.startNavigation()
             ACTION_STOP_NAV -> bridge?.stopNavigation(sendEndFrames = true)
             ACTION_UPDATE_RIDER_NAME -> sendRiderNameIfConnected()
-            ACTION_DISCONNECT -> {
-                link.teardown()
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_EXIT -> {
-                // The notification's "Stop & exit": same contract as the
-                // in-app Exit — release companion presence observation (else
-                // Android relaunches us when the cluster appears), tear the
-                // link down, drop the notification, and ask any live
-                // activity to finish. Preferences and rides are kept.
-                Log.i(TAG, "exit requested from notification")
-                stopObservingCompanion()
-                link.teardown()
-                Session.requestExit()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+            ACTION_DISCONNECT, ACTION_EXIT -> {
+                handleStopAction(intent.action)
                 return START_NOT_STICKY
             }
             // START_STICKY delivers a null intent after the process is killed.
@@ -875,6 +860,24 @@ class RideService : android.app.Service() {
      * connection had ever completed, so the first `startForeground` in
      * `onCreate` always faced a channel that had never been created.
      */
+    /**
+     * DISCONNECT tears the link down and stops the service. EXIT (the
+     * notification's "Stop & exit") additionally matches the in-app Exit
+     * contract: release companion presence observation (else Android
+     * relaunches us when the cluster appears), drop the notification, and
+     * ask any live activity to finish. Preferences and rides are kept.
+     */
+    private fun handleStopAction(action: String?) {
+        if (action == ACTION_EXIT) {
+            Log.i(TAG, "exit requested from notification")
+            stopObservingCompanion()
+            Session.requestExit()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+        link.teardown()
+        stopSelf()
+    }
+
     /** Release companion presence observation; context-side twin of the activity's. */
     private fun stopObservingCompanion() {
         val prefs = RidePrefs.load(this)
