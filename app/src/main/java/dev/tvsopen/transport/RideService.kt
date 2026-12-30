@@ -290,16 +290,7 @@ class RideService : android.app.Service() {
         // start() is a no-op once registered.
         phoneState.start()
         when (intent?.action) {
-            ACTION_CONNECT -> {
-                val address = intent.getStringExtra(EXTRA_ADDRESS)
-                if (address.isNullOrBlank()) {
-                    Log.w(TAG, "connect requested without an address; ignoring")
-                } else {
-                    val model = vehicleModelOrNull(intent.getStringExtra(EXTRA_MODEL))
-                        ?: VehicleModel.DEFAULT_MODEL
-                    link.connect(address, model)
-                }
-            }
+            ACTION_CONNECT -> handleConnect(intent)
             ACTION_FIND_MY -> bridge?.setFindMyScooter(true)
             ACTION_STOP_FIND_MY -> bridge?.setFindMyScooter(false)
             ACTION_START_NAV -> bridge?.startNavigation()
@@ -317,6 +308,17 @@ class RideService : android.app.Service() {
             else -> Log.w(TAG, "unknown action ${intent?.action}; ignoring")
         }
         return START_STICKY
+    }
+
+    private fun handleConnect(intent: Intent) {
+        val address = intent.getStringExtra(EXTRA_ADDRESS)
+        if (address.isNullOrBlank()) {
+            Log.w(TAG, "connect requested without an address; ignoring")
+            return
+        }
+        val model = vehicleModelOrNull(intent.getStringExtra(EXTRA_MODEL))
+            ?: VehicleModel.DEFAULT_MODEL
+        link.connect(address, model)
     }
 
     /**
