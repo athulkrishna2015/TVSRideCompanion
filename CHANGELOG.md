@@ -25,6 +25,14 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.5.1 — 2026-12-30 (versionCode 68)
+
+APK shrinks from 18.2 MiB to 2.3 MiB with per-CPU builds, plus Stop & exit from the notification.
+
+- New: Stop & exit action on the ride notification
+- Changed: release APK is now R8-shrunk (18.22 MiB -> 2.27 MiB universal) with per-CPU downloads (arm64-v8a, armeabi-v7a, x86_64, x86 at 2.22 MiB each); universal works on every phone
+- Internal: 3 changes (build, refactor); the release notes list them all.
+
 ## v4.5.0 — 2026-12-28 (versionCode 67)
 
 Material You redesign with Ntorq colourways and Deep Black, Ntorq 150 SX records, and the #41 pairing fix.
