@@ -64,8 +64,10 @@ it installs over the previous one and keeps your settings and logs. Then
 grant notification access, so navigation mirroring can read turn-by-turn
 instructions from your maps app.
 
-The APK is a debuggable build on purpose: `adb shell run-as dev.tvsopen` is
-how the on-device log is pulled without root.
+Releases are minified with R8 and split by CPU architecture (`arm64-v8a` for
+most modern phones, `armeabi-v7a` for older 32-bit phones, `x86_64`/`x86` for
+emulators, plus the universal `{apk}` fallback). Export session logs directly
+from **Log → Export…** inside the app.
 
 **Privacy.** Network access is used only by in-app navigation (OpenStreetMap
 tiles, Nominatim search, OSRM routing). The app talks to no TVS server, needs
@@ -139,6 +141,8 @@ def main() -> None:
     ap.add_argument("--changes", required=True, type=pathlib.Path,
                     help="git-cliff output for prev..tag")
     ap.add_argument("--apk", required=True, type=pathlib.Path)
+    ap.add_argument("--extra-apks", nargs="*", default=[], type=pathlib.Path,
+                    help="optional per-ABI APKs published alongside --apk")
     ap.add_argument("--signer-sha256", default="",
                     help="certificate SHA-256, given only once it was checked")
     ap.add_argument("--repo", default="athulkrishna2015/TVSRideCompanion")
@@ -160,7 +164,9 @@ def main() -> None:
         "| :-- | :-- |",
         f"| Version | {a.tag} (versionCode {gradle_int('versionCode')}) |",
         f"| Android | {android} or newer (API {min_sdk}) |",
-        f"| APK | `{a.apk.name}`, {human_size(len(apk_bytes))} |",
+        f"| APK (universal) | `{a.apk.name}`, {human_size(len(apk_bytes))} |",
+        *[f"| APK (`{p.stem.removeprefix(a.apk.stem + '-')}`) | `{p.name}`, {human_size(p.stat().st_size)} |"
+          for p in a.extra_apks if p.exists()],
         f"| Upgrades in place | {upgrade} |",
         "",
     ]

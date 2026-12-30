@@ -151,7 +151,7 @@ jobs:
       # tests compare against app/src/test/screenshots/ and an unintended
       # visual change fails the build. Diffs are uploaded below on failure.
       - name: Static analysis, unit tests, screenshot verification and build
-        run: ./gradlew :app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleDebug --stacktrace
+        run: ./gradlew :app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleRelease --stacktrace
 
       # Totals and failing test names on the run page, so a red run says what
       # failed without downloading the reports. Plain Python over the JUnit
@@ -215,17 +215,29 @@ jobs:
       # The APK is named TVSRide-v<version>[-<sha>].apk (app/build.gradle.kts).
       # Exactly one must exist: a stale second APK would make every later step
       # ambiguous about which file it checked and shipped.
-      - name: Locate the APK
+      - name: Locate the APKs
         run: |
           set -euo pipefail
           shopt -s nullglob
-          APKS=(app/build/outputs/apk/debug/TVSRide-v*.apk)
-          if [ "${#APKS[@]}" -ne 1 ]; then
-            echo "::error::expected exactly one APK, found ${#APKS[@]}: ${APKS[*]:-none}"
+          APKS=(app/build/outputs/apk/release/TVSRide-v*.apk)
+          if [ "${#APKS[@]}" -ne 5 ]; then
+            echo "::error::expected 5 release APKs (universal + 4 ABIs), found ${#APKS[@]}: ${APKS[*]:-none}"
             exit 1
           fi
-          echo "APK=${APKS[0]}" >> "$GITHUB_ENV"
-          echo "APK: ${APKS[0]}"
+          UNIVERSAL=""
+          for f in "${APKS[@]}"; do
+            case "$f" in
+              *-arm64-v8a.apk|*-armeabi-v7a.apk|*-x86_64.apk|*-x86.apk) ;;
+              *) UNIVERSAL="$f" ;;
+            esac
+          done
+          if [ -z "$UNIVERSAL" ]; then
+            echo "::error::universal APK not found in: ${APKS[*]}"
+            exit 1
+          fi
+          echo "APK=$UNIVERSAL" >> "$GITHUB_ENV"
+          printf 'Release APKs:\n'
+          ls -lh "${APKS[@]}"
 
       - name: Assert merged permission set is exactly as expected
         run: |
@@ -271,12 +283,12 @@ jobs:
           fi
           echo "OK: merged permission set matches exactly"
 
-      # Artifact "apk" holds one file, TVSRide-v<version>[-<sha>].apk.
+      # Artifact "apk" holds the universal APK plus all 4 per-ABI APKs.
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: apk
-          path: ${{ env.APK }}
+          path: app/build/outputs/apk/release/TVSRide-v*.apk
           if-no-files-found: error
 
   # Publishes a GitHub Release. Runs only on a manual dispatch with
@@ -310,19 +322,32 @@ jobs:
           name: apk
           path: release
 
-      - name: Locate the APK
+      - name: Locate the APKs
         run: |
           set -euo pipefail
           shopt -s nullglob
           APKS=(release/TVSRide-v*.apk)
-          EXPECTED="release/TVSRide-${GITHUB_REF_NAME}.apk"
-          if [ "${#APKS[@]}" -ne 1 ] || [ "${APKS[0]}" != "$EXPECTED" ]; then
-            echo "::error::expected only $EXPECTED, found: ${APKS[*]:-none}"
+          UNIVERSAL="release/TVSRide-${GITHUB_REF_NAME}.apk"
+          EXPECTED=(
+            "$UNIVERSAL"
+            "release/TVSRide-${GITHUB_REF_NAME}-arm64-v8a.apk"
+            "release/TVSRide-${GITHUB_REF_NAME}-armeabi-v7a.apk"
+            "release/TVSRide-${GITHUB_REF_NAME}-x86_64.apk"
+            "release/TVSRide-${GITHUB_REF_NAME}-x86.apk"
+          )
+          if [ "${#APKS[@]}" -ne "${#EXPECTED[@]}" ]; then
+            echo "::error::expected ${#EXPECTED[@]} APKs, found ${#APKS[@]}: ${APKS[*]:-none}"
             exit 1
           fi
-          echo "APK=$EXPECTED" >> "$GITHUB_ENV"
+          for f in "${EXPECTED[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::missing expected release APK: $f"
+              exit 1
+            fi
+          done
+          echo "APK=$UNIVERSAL" >> "$GITHUB_ENV"
 
-      # Only an APK signed with the project key may be published. A debug-key
+      # Only APKs signed with the project key may be published. A debug-key
       # build (secrets missing, or a fork) would install as a different app and
       # could never be upgraded in place. The expected value is the one in
       # AGENTS.md, so a downloaded APK can be checked against the repository.
@@ -332,22 +357,24 @@ jobs:
         run: |
           set -euo pipefail
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs "$APK" | tee signer.txt
-          if ! grep -qi "certificate SHA-256 digest: $EXPECTED_SIGNER" signer.txt; then
-            echo "::error::$APK is not signed with the project key"
-            exit 1
-          fi
+          for f in release/TVSRide-*.apk; do
+            "$APKSIGNER" verify --print-certs "$f" | tee signer.txt
+            if ! grep -qi "certificate SHA-256 digest: $EXPECTED_SIGNER" signer.txt; then
+              echo "::error::$f is not signed with the project key"
+              exit 1
+            fi
+          done
           echo "SIGNER_SHA256=$EXPECTED_SIGNER" >> "$GITHUB_ENV"
 
       - name: Write SHA256SUMS
         working-directory: release
-        run: sha256sum "$(basename "$APK")" | tee SHA256SUMS
+        run: sha256sum TVSRide-*.apk | tee SHA256SUMS
 
-      # Signed statement that this file came from this workflow at this tag.
+      # Signed statement that these files came from this workflow at this tag.
       # Users check it with `gh attestation verify <apk> -R <repo>`.
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: ${{ env.APK }}
+          subject-path: release/TVSRide-*.apk
 
       # Compare against the newest *published* release, not the previous tag:
       # most tags (v4.0.1, v4.0.3) were never released, and notes measured
@@ -391,7 +418,12 @@ jobs:
         run: |
           python3 tools/release-notes.py \
             --tag "$GITHUB_REF_NAME" --prev "$PREV" --changes changes.md \
-            --apk "$APK" --signer-sha256 "$SIGNER_SHA256" \
+            --apk "$APK" \
+            --extra-apks "release/TVSRide-${GITHUB_REF_NAME}-arm64-v8a.apk" \
+                         "release/TVSRide-${GITHUB_REF_NAME}-armeabi-v7a.apk" \
+                         "release/TVSRide-${GITHUB_REF_NAME}-x86_64.apk" \
+                         "release/TVSRide-${GITHUB_REF_NAME}-x86.apk" \
+            --signer-sha256 "$SIGNER_SHA256" \
             --repo "$GITHUB_REPOSITORY" > release-notes.md
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -402,6 +434,6 @@ jobs:
           name: ${{ github.ref_name }}
           body_path: release-notes.md
           files: |
-            ${{ env.APK }}
+            release/TVSRide-*.apk
             release/SHA256SUMS
           fail_on_unmatched_files: true

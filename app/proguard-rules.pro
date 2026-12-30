@@ -1,3 +1,9 @@
-# Referenced by the release build type in build.gradle.kts. The shipped APK
-# is the debug variant (see AGENTS.md), so release is not built in CI and no
-# keep rules have been needed or verified yet.
+# R8 keep rules for minified release builds.
+#
+# osmdroid instantiates some tile-provider / view helpers reflectively and
+# references optional SLF4J/Apache classes that are not on the Android runtime
+# classpath.
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**
+-dontwarn org.slf4j.**
+-dontwarn javax.annotation.**

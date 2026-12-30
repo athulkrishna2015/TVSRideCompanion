@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import com.android.build.api.variant.impl.VariantOutputImpl
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -43,6 +44,10 @@ android {
         targetSdk = 34
         versionCode = 67
         versionName = "4.5.0"
+
+        // Only ship English and Spanish resources; drops 70+ unused AndroidX
+        // locale tables from resources.arsc.
+        resourceConfigurations += listOf("en", "es")
     }
 
     signingConfigs {
@@ -58,7 +63,7 @@ android {
 
     buildTypes {
         // Signed with the project key when one exists, debug-signed otherwise.
-        // `assembleDebug` stays the shipped variant and stays debuggable, so
+        // Release is the shipped variant; debug stays debuggable so
         // `adb shell run-as` can still pull the on-device log without root,
         // which is the entire debugging story for this project.
         debug {
@@ -67,12 +72,36 @@ android {
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    // Build per-CPU ABI APKs alongside a universal fallback APK so riders can
+    // download the smallest build for their device architecture.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/*.version",
+                "META-INF/CHANGES",
+                "META-INF/README.md",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+            )
         }
     }
 
@@ -123,11 +152,16 @@ val apkSuffix: String = run {
 
 androidComponents {
     onVariants { variant ->
-        // The shipped variant is debug, so it gets the plain name.
-        val type = if (variant.buildType == "debug") "" else "-${variant.buildType}"
+        // The shipped variant is release, so it gets the plain name; debug
+        // carries a -debug suffix. Per-ABI splits append -<abi>.
+        val type = if (variant.buildType == "release") "" else "-${variant.buildType}"
         variant.outputs.forEach { output ->
+            val abi = output.filters
+                .find { it.filterType == FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            val abiSuffix = if (abi.isNullOrBlank()) "" else "-$abi"
             (output as? VariantOutputImpl)?.outputFileName?.set(
-                output.versionName.map { "TVSRide-v$it$apkSuffix$type.apk" },
+                output.versionName.map { "TVSRide-v$it$apkSuffix$type$abiSuffix.apk" },
             )
         }
     }
