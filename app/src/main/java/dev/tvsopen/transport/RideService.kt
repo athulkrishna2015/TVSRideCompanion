@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.companion.CompanionDeviceManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -276,7 +277,7 @@ class RideService : android.app.Service() {
         // (except DISCONNECT, which stops the service anyway) — see
         // enterForegroundWithFallback. Without this, replayed actions
         // (find-my/rider-name) arm the FGS timeout with no response.
-        if (intent?.action != ACTION_DISCONNECT) {
+        if (intent?.action != ACTION_DISCONNECT && intent?.action != ACTION_EXIT) {
             val fgText =
                 if (link.transport?.state?.value == ConnectionState.CONNECTED) "Connected"
                 else "Starting…"
@@ -306,6 +307,20 @@ class RideService : android.app.Service() {
             ACTION_UPDATE_RIDER_NAME -> sendRiderNameIfConnected()
             ACTION_DISCONNECT -> {
                 link.teardown()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_EXIT -> {
+                // The notification's "Stop & exit": same contract as the
+                // in-app Exit — release companion presence observation (else
+                // Android relaunches us when the cluster appears), tear the
+                // link down, drop the notification, and ask any live
+                // activity to finish. Preferences and rides are kept.
+                Log.i(TAG, "exit requested from notification")
+                stopObservingCompanion()
+                link.teardown()
+                Session.requestExit()
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -860,6 +875,19 @@ class RideService : android.app.Service() {
      * connection had ever completed, so the first `startForeground` in
      * `onCreate` always faced a channel that had never been created.
      */
+    /** Release companion presence observation; context-side twin of the activity's. */
+    private fun stopObservingCompanion() {
+        val prefs = RidePrefs.load(this)
+        val observed = prefs.observedCompanion ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                getSystemService(CompanionDeviceManager::class.java)
+                    ?.stopObservingDevicePresence(observed)
+            }
+        }
+        prefs.observedCompanion = null
+    }
+
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) != null) return
@@ -883,12 +911,21 @@ class RideService : android.app.Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val exitPending = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, RideService::class.java).setAction(ACTION_EXIT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         return NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle("TVSRide")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pending)
             .setOngoing(true)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel, "Stop & exit", exitPending,
+            )
             .build()
     }
 
@@ -909,6 +946,7 @@ class RideService : android.app.Service() {
         const val ACTION_STOP_NAV = "dev.tvsopen.STOP_NAV"
         const val ACTION_UPDATE_RIDER_NAME = "dev.tvsopen.UPDATE_RIDER_NAME"
         const val ACTION_DISCONNECT = "dev.tvsopen.DISCONNECT"
+        const val ACTION_EXIT = "dev.tvsopen.EXIT"
 
         const val EXTRA_ADDRESS = "address"
         const val EXTRA_MODEL = "model"

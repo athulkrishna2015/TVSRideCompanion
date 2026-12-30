@@ -15,8 +15,11 @@ import dev.tvsopen.protocol.MusicInfo
 import dev.tvsopen.protocol.NtorqFrames
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.transport.ConnectionState
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -331,6 +334,17 @@ object Session {
      * plain unsynchronised objects, and connect/disconnect are check-then-set.
      */
     private val lock = Any()
+
+    /**
+     * One-shot "stop & exit" request, emitted by the ride notification's
+     * action (via RideService) so a live activity can finish itself the
+     * same way the in-app Exit does. No replay: a relaunch in the same
+     * process must not instantly exit again.
+     */
+    private val _exitRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitRequests: SharedFlow<Unit> = _exitRequests.asSharedFlow()
+
+    fun requestExit() { _exitRequests.tryEmit(Unit) }
 
     private val _telemetry = MutableStateFlow(Telemetry())
     val telemetry: StateFlow<Telemetry> = _telemetry.asStateFlow()

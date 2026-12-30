@@ -12,9 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import dev.tvsopen.log.Log
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
+import dev.tvsopen.session.Session
 import dev.tvsopen.transport.RideService
 import dev.tvsopen.transport.ScooterPairing
 import dev.tvsopen.transport.ScooterScanner
@@ -29,6 +31,7 @@ import dev.tvsopen.ui.app.PendingOp
 import dev.tvsopen.ui.app.PermissionCoordinator
 import dev.tvsopen.ui.app.RideServiceClient
 import dev.tvsopen.ui.theme.ThemePrefs
+import kotlinx.coroutines.launch
 
 /**
  * Single-activity host: owns the lifecycle and is the composition root.
@@ -106,6 +109,9 @@ class MainActivity : AppCompatActivity() {
         }
         Log.i("App", "activity created; drivers registered; theme=${ThemePrefs.mode}")
 
+        // The ride notification's "Stop & exit" lands here when the
+        // activity is alive; the service has already torn the link down.
+        lifecycleScope.launch { Session.exitRequests.collect { exitApp() } }
         val actions = buildActions()
         setContent { Content(actions) }
         consumeNavTarget(intent)
