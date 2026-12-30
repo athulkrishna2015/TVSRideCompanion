@@ -25,6 +25,13 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.5.1 — 2026-12-30 (versionCode 68)
+
+Stop & exit action on the ride notification, plus 3 more changes.
+
+- New: Stop & exit action on the ride notification
+- Internal: 3 changes (build, refactor); the release notes list them all.
+
 ## v4.5.0 — 2026-12-28 (versionCode 67)
 
 Material You redesign with Ntorq colourways and Deep Black, Ntorq 150 SX records, and the #41 pairing fix.
