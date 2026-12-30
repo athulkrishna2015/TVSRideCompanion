@@ -2,7 +2,11 @@
 
 ## Install
 
-Download the latest APK from the
+**Automatic updates:** tap [Add TVSRide to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.tvsopen%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fathulkrishna2015%2FTVSRideCompanion%22%2C%22author%22%3A%22athulkrishna2015%22%2C%22name%22%3A%22TVSRide%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5C%22%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D) on your
+phone. [Obtainium](https://github.com/ImranR98/Obtainium) will track this repository's GitHub releases, notify you of
+new versions, and install updates (picking the APK for your phone's CPU).
+
+Or download the latest APK manually from the
 [Releases page](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest)
 and install it on the phone you ride with:
 
