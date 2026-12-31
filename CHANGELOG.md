@@ -27,9 +27,11 @@ The release adds every commit since the previous release on its own.
 
 ## v4.6.0 — 2026-12-31 (versionCode 69)
 
-TVS Ronin 225 U368 and iQube support, plus 3 more changes.
+Two new vehicles: TVS iQube and Ronin 225 (U368), plus APK previews now show the launcher logo.
 
-- New: TVS Ronin 225 U368 and iQube support
+- New: TVS iQube support — battery %, range, ignition, clock/caller/message/music cards and turn-by-turn navigation
+- New: TVS Ronin 225 (U368) read-only telemetry — gear, fuel, engine/intake temp, battery voltage, Trip A/B and range
+- New: scanner recognises TVSiQUBE and numeric-serial cluster names
 - Fixed: Legacy launcher icons so APK file previews match the installed logo
 - Internal: 2 changes (ci, docs); the release notes list them all.
 
