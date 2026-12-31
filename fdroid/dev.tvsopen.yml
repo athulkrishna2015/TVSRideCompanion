@@ -26,15 +26,16 @@ Builds:
     commit: v4.6.0
     gradle:
       - yes
-    output: app/build/outputs/apk/release/TVSRide-v4.6.0.apk
-
-AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 4.6.0
-CurrentVersionCode: 69
+    output: app/build/outputs/apk/release/TVSRide-v4.6.0-dev.apk
 
 MaintainerNotes: |-
   Release builds produce per-ABI splits plus a universal APK
   (TVSRide-v<version>.apk); publish the universal one. No TVS account or
   telemetry; BLE protocol is implemented directly. Caller ID/SMS mirroring
   uses optional contacts/call-log permissions, off unless granted.
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 4.6.0
+CurrentVersionCode: 69
+
