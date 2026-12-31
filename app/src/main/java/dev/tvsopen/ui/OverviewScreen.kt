@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.Telemetry
 import dev.tvsopen.session.Session
 import dev.tvsopen.ui.components.CardPadding
@@ -75,11 +76,13 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
     // frame, so a root collection recomposed the nav bar, Home and Log as well.
     // This screen is the only one showing these values.
     val telemetry by Session.telemetry.collectAsStateWithLifecycle()
-    LargeTitleScreen("Vehicle Overview", modifier) { Readings(telemetry) }
+    val connection by Session.connection.collectAsStateWithLifecycle()
+    LargeTitleScreen("Vehicle Overview", modifier) { Readings(telemetry, connection.model) }
 }
 
 @Composable
-private fun Readings(telemetry: Telemetry) {
+private fun Readings(telemetry: Telemetry, model: VehicleModel) {
+    val isRonin = model == VehicleModel.RONIN_U368
     Column(
         Modifier
             .fillMaxSize()
@@ -96,8 +99,7 @@ private fun Readings(telemetry: Telemetry) {
 
         Headline(telemetry)
 
-        SectionLabel("Fuel")
-        FuelGauge(telemetry.fuelBars)
+        FuelOrBatterySection(telemetry, model)
         AlertNotices()
 
         SectionLabel("Mileage (full tank)")
@@ -124,13 +126,69 @@ private fun Readings(telemetry: Telemetry) {
             )
         }
 
+        if (isRonin) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile(
+                    Icons.Filled.Route,
+                    telemetry.tripAKm?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+                    "Trip A (km)",
+                    Modifier.weight(1f),
+                )
+                StatTile(
+                    Icons.Filled.Route,
+                    telemetry.tripBKm?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+                    "Trip B (km)",
+                    Modifier.weight(1f),
+                )
+            }
+        }
+
         SectionLabel("Cluster telemetry")
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            EngineTiles(telemetry)
+            EngineTiles(telemetry, isRonin)
             StatusTiles(telemetry)
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun FuelOrBatterySection(telemetry: Telemetry, model: VehicleModel) {
+    val isIqube = model == VehicleModel.IQUBE
+    val isRonin = model == VehicleModel.RONIN_U368
+    SectionLabel(if (isIqube) "Battery" else "Fuel")
+    when {
+        isIqube -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(
+                Icons.Filled.BatteryChargingFull,
+                telemetry.batteryPercent?.let { "$it%" } ?: "—",
+                "Battery",
+                Modifier.weight(1f),
+            )
+            StatTile(
+                Icons.Filled.Route,
+                telemetry.distanceToEmptyKm?.let { "$it km" } ?: "—",
+                "Range",
+                Modifier.weight(1f),
+            )
+        }
+        isRonin -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(
+                Icons.Filled.LocalGasStation,
+                telemetry.rawFuelLevel?.toString() ?: "—",
+                "Fuel (raw)",
+                Modifier.weight(1f),
+            )
+            StatTile(
+                Icons.Filled.Speed,
+                telemetry.gearPosition?.takeIf { it in 1..5 }?.toString() ?: "—",
+                "Gear",
+                Modifier.weight(1f),
+            )
+        }
+        else -> FuelGauge(telemetry.fuelBars)
     }
 }
 
@@ -178,7 +236,7 @@ private fun Headline(telemetry: Telemetry) {
 
 /** Battery, coolant, range and service. */
 @Composable
-private fun EngineTiles(telemetry: Telemetry) {
+private fun EngineTiles(telemetry: Telemetry, isRonin: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         StatTile(
             Icons.Filled.BatteryChargingFull,
@@ -189,7 +247,7 @@ private fun EngineTiles(telemetry: Telemetry) {
         StatTile(
             Icons.Filled.Thermostat,
             telemetry.engineTempC?.toString() ?: "—",
-            "Coolant (°C)",
+            if (isRonin) "Engine temp (°C)" else "Coolant (°C)",
             Modifier.weight(1f),
         )
     }

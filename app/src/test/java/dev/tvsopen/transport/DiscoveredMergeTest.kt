@@ -2,6 +2,8 @@ package dev.tvsopen.transport
 
 import dev.tvsopen.protocol.VehicleModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -108,5 +110,16 @@ class DiscoveredMergeTest {
             seen(address = "aa:bb:cc:dd:ee:ff"),
         )
         assertEquals("AA:BB:CC:DD:EE:FF", merged.address)
+    }
+
+    @Test
+    fun `cluster name regex recognizes TVSBT TVSLE iQube and Ronin TVS serial names`() {
+        assertTrue(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("TVS0905250109"))
+        assertTrue(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("TVSiQUBEEKD9484"))
+        assertTrue(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("TVSBT1234"))
+        assertTrue(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("TVSLE00494421"))
+        assertTrue(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("TVS BT 99"))
+        assertFalse(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("Pixel Watch"))
+        assertFalse(ScooterScanner.CLUSTER_NAME_RE.containsMatchIn("TVS"))
     }
 }

@@ -322,6 +322,6 @@ class ScooterScanner(private val context: Context) {
          * It cannot hide a device, only ever add a possibly-false one.
          * Internal for the JVM pin test.
          */
-        internal val CLUSTER_NAME_RE = Regex("""\bTVS\s*(?:BT|LE)""", RegexOption.IGNORE_CASE)
+        internal val CLUSTER_NAME_RE = Regex("""\bTVS\s*(?:BT|LE|iQUBE|\d{6,})""", RegexOption.IGNORE_CASE)
     }
 }

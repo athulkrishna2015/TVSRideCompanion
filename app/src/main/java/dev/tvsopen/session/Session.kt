@@ -65,6 +65,12 @@ data class Telemetry(
      * is the same number done locally: odometer now minus odometer at connect.
      */
     val odometerAtConnectKm: Double? = null,
+    val rawFuelLevel: Int? = null,
+    val gearPosition: Int? = null,
+    val tripAKm: Double? = null,
+    val tripBKm: Double? = null,
+    val batteryPercent: Int? = null,
+    val ignitionOn: Boolean? = null,
 ) {
     /**
      * Distance travelled on this connection, or null when it cannot be known —
@@ -148,6 +154,7 @@ internal fun Telemetry.reduce(
             fuelBars = frame.field(Field.FUEL_LEVEL)?.toInt()
                 ?.let { if (fuelLowNibble) it and 0x0F else it }
                 ?.takeIf { it in 0..Telemetry.FUEL_BAR_MAX },
+            rawFuelLevel = frame.field(Field.RAW_FUEL_LEVEL)?.toInt(),
             averageSpeedKmh = frame.field(Field.AVERAGE_SPEED)?.toInt() ?: cur.averageSpeedKmh,
             // Byte 8 is TRIP_STATUS on Ntorq layouts and ECONOMY_STATUS on
             // Jupiter's PRIMARY layout; same eco/power byte, two names.
@@ -174,31 +181,15 @@ internal fun Telemetry.reduce(
             lastFrameAt = now,
         )
 
-        0x11 -> cur.copy(
-            serviceDue = (frame.field(Field.SERVICE_REMINDER)?.toInt()?.let { it != 0 })
-                ?: cur.serviceDue,
-            milOn = (frame.field(Field.VEHICLE_DIAGNOSTICS)?.toInt()
-                ?.let { (it and 0x04) != 0 }) ?: cur.milOn,
-            milBlinkCode = frame.field(Field.MIL_BLINK_CODE)?.toInt()
-                ?: cur.milBlinkCode,
-            softwareVersion = frame.field(Field.SOFTWARE_VERSION)?.toInt()
-                ?.let { "0x%X".format(it) } ?: cur.softwareVersion,
-            lastFrameAt = now,
-        )
+        0x11 -> cur.reduceStatusFrame(frame, now)
+
+        FRAME_EV_BATTERY -> cur.reduceEvBattery(frame, now)
 
         // The 150 SX transmits 0x19 regularly but with the economy and
         // distance-to-empty slots permanently zero (issue #43, 8,056
         // frames). A carried 0 is "not offered", not a 0 kmpl reading:
         // keep the last reading, or null, which renders as "—".
-        0x19 -> cur.copy(
-            avgEconomyKmpl = frame.field(Field.AVERAGE_FUEL_ECONOMY)?.toInt()
-                ?.takeIf { it > 0 } ?: cur.avgEconomyKmpl,
-            instantEconomyKmpl = frame.field(Field.INSTANTANEOUS_FUEL_ECONOMY)?.toInt()
-                ?.takeIf { it > 0 } ?: cur.instantEconomyKmpl,
-            distanceToEmptyKm = frame.field(Field.DISTANCE_TO_EMPTY)?.toInt()
-                ?.takeIf { it > 0 } ?: cur.distanceToEmptyKm,
-            lastFrameAt = now,
-        )
+        0x19 -> cur.reduceTripEconomy(frame, now, ::scaled)
 
         // 0x16 is decoded on two models: the Ntorq 150 TFT reads temperature
         // and battery from it, the 150 SX reads top speed and best 0-60.
@@ -325,6 +316,56 @@ data class ParkedInfo(
  * easily hold a ViewModel. A process-scoped singleton they can both write to is
  * simpler and has no lifecycle trap.
  */
+private const val FRAME_EV_BATTERY = 0x13
+private const val MAX_BATTERY_PERCENT = 100
+private const val TENTHS_PER_KM = 10L
+
+private fun Telemetry.reduceStatusFrame(
+    frame: DecodedFrame,
+    now: Long,
+): Telemetry = copy(
+    gearPosition = frame.field(Field.GEAR_POSITION)?.toInt() ?: gearPosition,
+    serviceDue = (frame.field(Field.SERVICE_REMINDER)?.toInt()?.let { it != 0 })
+        ?: serviceDue,
+    milOn = (frame.field(Field.VEHICLE_DIAGNOSTICS)?.toInt()
+        ?.let { (it and 0x04) != 0 }) ?: milOn,
+    milBlinkCode = frame.field(Field.MIL_BLINK_CODE)?.toInt()
+        ?: milBlinkCode,
+    softwareVersion = frame.field(Field.SOFTWARE_VERSION)?.toInt()
+        ?.let { "0x%X".format(it) } ?: softwareVersion,
+    batteryPercent = batteryPercent ?: frame.field(Field.BATTERY_PERCENTAGE)?.toInt()
+        ?.takeIf { it in 0..MAX_BATTERY_PERCENT },
+    ignitionOn = frame.field(Field.IGNITION_ON)?.let { it == 1L } ?: ignitionOn,
+    lastFrameAt = now,
+)
+
+private fun Telemetry.reduceEvBattery(
+    frame: DecodedFrame,
+    now: Long,
+): Telemetry = copy(
+    batteryPercent = frame.field(Field.BATTERY_PERCENTAGE)?.toInt()
+        ?.takeIf { it in 0..MAX_BATTERY_PERCENT } ?: batteryPercent,
+    distanceToEmptyKm = frame.field(Field.DISTANCE_TO_EMPTY)
+        ?.let { (it / TENTHS_PER_KM).toInt() } ?: distanceToEmptyKm,
+    lastFrameAt = now,
+)
+
+private fun Telemetry.reduceTripEconomy(
+    frame: DecodedFrame,
+    now: Long,
+    scaled: (Field, Double) -> Double?,
+): Telemetry = copy(
+    tripAKm = scaled(Field.TRIP_A_DISTANCE, 10.0) ?: tripAKm,
+    tripBKm = scaled(Field.TRIP_B_DISTANCE, 10.0) ?: tripBKm,
+    avgEconomyKmpl = frame.field(Field.AVERAGE_FUEL_ECONOMY)?.toInt()
+        ?.takeIf { it > 0 } ?: avgEconomyKmpl,
+    instantEconomyKmpl = frame.field(Field.INSTANTANEOUS_FUEL_ECONOMY)?.toInt()
+        ?.takeIf { it > 0 } ?: instantEconomyKmpl,
+    distanceToEmptyKm = frame.field(Field.DISTANCE_TO_EMPTY)?.toInt()
+        ?.takeIf { it > 0 } ?: distanceToEmptyKm,
+    lastFrameAt = now,
+)
+
 object Session {
 
     /**
@@ -503,6 +544,14 @@ object Session {
             syncRideFlows()
         }
 
+        val changedCluster = previous.model != model || previous.address != address
+        val resetModel = previous.model == VehicleModel.RONIN_U368 ||
+            model == VehicleModel.RONIN_U368 ||
+            previous.model == VehicleModel.IQUBE ||
+            model == VehicleModel.IQUBE
+        if (changedCluster && resetModel) {
+            _telemetry.value = Telemetry()
+        }
         _connection.value = ConnectionSnapshot(state, model, address)
     }
 

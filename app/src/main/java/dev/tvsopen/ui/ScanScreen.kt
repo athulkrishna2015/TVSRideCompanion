@@ -436,6 +436,7 @@ private val CHOICES = listOf(
     VehicleModel.JUPITER_110,
     VehicleModel.JUPITER_125,
     VehicleModel.APACHE_160,
+    VehicleModel.RONIN_U368,
     VehicleModel.IQUBE,
     VehicleModel.UNKNOWN,
 )

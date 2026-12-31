@@ -63,9 +63,14 @@ class FrameCodecTest {
     }
 
     @Test
-    fun `only the Ntorq 150 TFT scrambles`() {
+    fun `only the Ntorq 150 TFT, Ronin U368 and iQube use payload transforms`() {
         for (m in VehicleModel.entries) {
-            val expected = if (m == VehicleModel.NTORQ_150_TFT) tft else FrameCodec.Plain
+            val expected = when (m) {
+                VehicleModel.NTORQ_150_TFT -> tft
+                VehicleModel.RONIN_U368 -> FrameCodec.RoninU368
+                VehicleModel.IQUBE -> FrameCodec.IQube
+                else -> FrameCodec.Plain
+            }
             assertSame(m.name, expected, m.frameCodec())
         }
         val f = plain10

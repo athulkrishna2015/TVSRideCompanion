@@ -543,6 +543,7 @@ class RideService : android.app.Service() {
             hadLiveLink = true
             notify("Connected to ${model.displayName}")
             holdWakeLock()
+            if (!transport.codec.supportsWrites) return
             // Auto-start here, not only from the activity's
             // LaunchedEffect: if the UI process dies while the
             // screen is off, nothing else sends START_NAV and
