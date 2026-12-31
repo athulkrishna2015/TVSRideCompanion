@@ -4,8 +4,8 @@
 # Listing text/screenshots: fastlane/metadata/android/en-US/
 AntiFeatures:
   NonFreeNet:
-    en-US: "Optional in-app navigation uses OpenStreetMap tiles, Nominatim
-      search and OSRM routing; the support screen loads Ko-fi's widget."
+    en-US: Optional in-app navigation uses OpenStreetMap tiles, Nominatim
+      search and OSRM routing; the support screen loads Ko-fi's widget.
 
 Categories:
   - Navigation
