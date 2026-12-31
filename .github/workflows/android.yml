@@ -19,10 +19,14 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+      - 'fastlane/**'
+      - 'fdroid/**'
   pull_request:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+      - 'fastlane/**'
+      - 'fdroid/**'
   workflow_dispatch:
     inputs:
       publish_release:

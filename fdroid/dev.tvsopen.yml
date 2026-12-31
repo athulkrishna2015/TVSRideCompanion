@@ -1,0 +1,40 @@
+# Draft fdroiddata metadata for TVSRide — DO NOT SUBMIT YET.
+# Blocked on relicensing CC BY-NC 4.0 -> GPL-3.0-or-later, pending
+# contributor consent: https://github.com/athulkrishna2015/TVSRideCompanion/issues/51
+# Listing text/screenshots: fastlane/metadata/android/en-US/
+Categories:
+  - Navigation
+  - Connectivity
+License: GPL-3.0-or-later
+AuthorName: Athul Krishna
+SourceCode: https://github.com/athulkrishna2015/TVSRideCompanion
+IssueTracker: https://github.com/athulkrishna2015/TVSRideCompanion/issues
+Changelog: https://github.com/athulkrishna2015/TVSRideCompanion/blob/master/CHANGELOG.md
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: |-
+      Optional in-app navigation uses OpenStreetMap tiles, Nominatim
+      search and OSRM routing; the support screen loads Ko-fi's widget.
+
+RepoType: git
+Repo: https://github.com/athulkrishna2015/TVSRideCompanion.git
+
+Builds:
+  - versionName: 4.6.0
+    versionCode: 69
+    commit: v4.6.0
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/TVSRide-v4.6.0.apk
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 4.6.0
+CurrentVersionCode: 69
+
+MaintainerNotes: |-
+  Release builds produce per-ABI splits plus a universal APK
+  (TVSRide-v<version>.apk); publish the universal one. No TVS account or
+  telemetry; BLE protocol is implemented directly. Caller ID/SMS mirroring
+  uses optional contacts/call-log permissions, off unless granted.

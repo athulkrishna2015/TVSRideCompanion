@@ -1,0 +1,18 @@
+TVSRide is a third-party companion app for TVS SmartXonnect vehicles
+(Ntorq, Jupiter, Apache, Raider, iQube, Ronin). It speaks the instrument
+cluster's Bluetooth LE protocol directly and mirrors turn-by-turn
+navigation from whatever maps app you already use — Google Maps,
+MapMyIndia, Organic Maps, Waze — with no TVS account, no TVS servers
+and no telemetry upload.
+
+Features:
+* Turn-by-turn pictograms and distance on the cluster display
+* Caller ID and SMS mirroring (optional permissions)
+* Vehicle telemetry: fuel, odometer, trip and service data where the
+  cluster exposes it
+* In-app navigation with OpenStreetMap tiles and OSRM routing
+* Material 3 interface with Ntorq colourway themes
+
+Network access is used only for map tiles, place search and routing
+against fixed public OpenStreetMap hosts, and for the optional Ko-fi
+support widget. No account or API key is required.
