@@ -25,6 +25,12 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.6.3 — 2027-01-01 (versionCode 72)
+
+A build fix so F-Droid can publish the developer-signed APK (reproducible builds).
+
+- Fixed: **build:** AGP dependency metadata is no longer embedded in the APK signing block, which F-Droid's reproducible-build check rejects. No behavior changes.
+
 ## v4.6.2 — 2027-01-01 (versionCode 71)
 
 A build fix so the official F-Droid build compiles.
