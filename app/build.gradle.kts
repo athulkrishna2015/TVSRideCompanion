@@ -42,8 +42,8 @@ android {
         applicationId = "dev.tvsopen"
         minSdk = 26
         targetSdk = 34
-        versionCode = 70
-        versionName = "4.6.1"
+        versionCode = 71
+        versionName = "4.6.2"
 
         // Only ship English and Spanish resources; drops 70+ unused AndroidX
         // locale tables from resources.arsc.
