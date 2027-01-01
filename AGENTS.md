@@ -664,3 +664,21 @@ Two facts that cost time:
 Full diagnosis and the ruled-out list are in `docs/CAPTURE.md` (Attempt 3).
 Capture from inside our own app instead — `dev.tvsopen.log.Log` already captures
 every frame, and `docs/CAPTURE.md` §0b has the in-app route.
+
+## F-Droid reproducible builds — invariants
+
+TVSRide is reproducibly built for F-Droid (see `docs/RELEASING.md`): F-Droid
+rebuilds from source and publishes the developer-signed universal APK from
+GitHub releases if it matches byte-for-byte. Do not break this:
+
+- Keep `dependenciesInfo { includeInApk = false; includeInBundle = false }`
+  in the release build type (dependency-metadata signing block = check-apk
+  failure).
+- Universal asset name stays `TVSRide-v<version>.apk` under tag `v<version>`.
+- Keep the `signingConfig` assignment single-line (F-Droid strips those
+  lines; multi-line breaks their build).
+- Signing cert SHA-256 `089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030`
+  (`AllowedAPKSigningKeys` in the fdroiddata recipe; draft in
+  `fdroid/dev.tvsopen.yml` — keep it in sync with the MR).
+- After pushing recipe changes, watch the fdroiddata pipeline to a terminal
+  state before reporting done.

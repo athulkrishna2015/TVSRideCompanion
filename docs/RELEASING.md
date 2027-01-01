@@ -138,6 +138,50 @@ Every release is signed with the same key, so `adb install -r` upgrades in
 place. An app installed from a local build is signed with a different (debug)
 key: uninstall it once, after backing up the log.
 
+## Reproducible builds (F-Droid)
+
+Releases are [reproducibly built](https://f-droid.org/docs/Reproducible_Builds/):
+F-Droid rebuilds the app from source using the fdroiddata recipe (draft in
+[`../fdroid/dev.tvsopen.yml`](../fdroid/dev.tvsopen.yml), submitted as
+[fdroiddata MR !65289](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/65289))
+and compares the result with the signed universal APK on GitHub releases (the
+recipe's `Binaries:` URL). If they match, F-Droid publishes the
+developer-signed APK, so F-Droid, GitHub and Obtainium builds share one
+signing key and update each other in place. Verified for 4.6.3: the F-Droid
+build plus the release signature is byte-identical to `TVSRide-v4.6.3.apk`
+(sha256 `d84388d65a099d8abb98348a70a7f9e9421a655f275ed87d84192208531284bc`).
+The recipe disables ABI splits in `prebuild` so F-Droid produces the single
+universal APK; per-ABI APKs are GitHub-only.
+
+To keep future releases reproducible:
+
+- Keep `dependenciesInfo { includeInApk = false; includeInBundle = false }`
+  in the release build type. AGP's encrypted dependency-metadata signing
+  block makes F-Droid's check-apk job reject the signed APK.
+- Keep the universal APK asset name `TVSRide-v<version>.apk` under tag
+  `v<version>` — the recipe's `Binaries:` URL is built from the version name.
+- Keep the `signingConfig` assignment single-line in `app/build.gradle.kts`:
+  F-Droid strips signing-config lines from the recipe build, and a multi-line
+  expression breaks it.
+- Do not change the signing key. Its certificate SHA-256 is
+  `089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030`
+  (the recipe's `AllowedAPKSigningKeys`).
+- Avoid timestamps, build paths or filesystem-order-dependent content in
+  generated files, and keep AGP/build-tools versions pinned.
+
+Verify a release yourself with
+[apksigcopier](https://github.com/obfusk/apksigcopier): copy the signature
+from the GitHub APK onto F-Droid's unsigned build and compare hashes.
+
+```bash
+apksigcopier copy TVSRide-v<version>.apk fdroid-unsigned.apk copied.apk
+sha256sum TVSRide-v<version>.apk copied.apk   # must match
+```
+
+If a release ever fails to reproduce, F-Droid skips publishing that version:
+fix the cause and ship a new version — never re-upload a different APK under
+an existing version.
+
 ## Rules
 
 - **The owner approves every version.** With this flow the approval is the
