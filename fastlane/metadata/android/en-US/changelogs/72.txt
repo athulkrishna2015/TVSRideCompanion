@@ -1,0 +1,1 @@
+Build fix for F-Droid reproducible builds (dependency metadata removed). No behavior changes.

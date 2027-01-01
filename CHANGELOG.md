@@ -27,10 +27,9 @@ The release adds every commit since the previous release on its own.
 
 ## v4.6.3 — 2027-01-01 (versionCode 72)
 
-Disable AGP dependency metadata for F-Droid reproducible builds, plus 1 more change.
+A build fix so F-Droid can publish the developer-signed APK (reproducible builds).
 
-- Fixed: **build:** Disable AGP dependency metadata for F-Droid reproducible builds
-- Internal: 1 change (fdroid); the release notes list them all.
+- Fixed: **build:** AGP dependency metadata is no longer embedded in the APK signing block, which F-Droid's reproducible-build check rejects. No behavior changes.
 
 ## v4.6.2 — 2027-01-01 (versionCode 71)
 
