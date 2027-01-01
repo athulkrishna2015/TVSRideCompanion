@@ -27,9 +27,10 @@ The release adds every commit since the previous release on its own.
 
 ## v4.6.1 — 2027-01-01 (versionCode 70)
 
-A maintenance release: no new features or fixes, 7 internal changes.
+TVSRide is now GPL-3.0-or-later and prepared for official F-Droid publication.
 
-- Internal: 7 changes (fdroid, license); the release notes list them all.
+- Changed: **licence:** relicensed from CC BY-NC 4.0 to GPL-3.0-or-later (earlier releases remain CC BY-NC 4.0; protocol prose in `docs/` reused from JupiterRideCompanion stays CC BY-NC 4.0 with attribution).
+- Internal: F-Droid fastlane listing metadata and fdroiddata recipe draft added. No behavior changes.
 
 ## v4.6.0 — 2026-12-31 (versionCode 69)
 
