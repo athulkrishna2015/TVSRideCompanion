@@ -25,6 +25,12 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.6.1 — 2027-01-01 (versionCode 70)
+
+A maintenance release: no new features or fixes, 7 internal changes.
+
+- Internal: 7 changes (fdroid, license); the release notes list them all.
+
 ## v4.6.0 — 2026-12-31 (versionCode 69)
 
 Two new vehicles: TVS iQube and Ronin 225 (U368), plus APK previews now show the launcher logo.
