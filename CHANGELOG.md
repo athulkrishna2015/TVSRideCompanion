@@ -25,6 +25,13 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.6.3 — 2027-01-01 (versionCode 72)
+
+Disable AGP dependency metadata for F-Droid reproducible builds, plus 1 more change.
+
+- Fixed: **build:** Disable AGP dependency metadata for F-Droid reproducible builds
+- Internal: 1 change (fdroid); the release notes list them all.
+
 ## v4.6.2 — 2027-01-01 (versionCode 71)
 
 A build fix so the official F-Droid build compiles.
