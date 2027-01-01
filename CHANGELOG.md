@@ -25,6 +25,12 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.6.2 — 2027-01-01 (versionCode 71)
+
+Single-line signingConfig for F-Droid build.
+
+- Fixed: **build:** Single-line signingConfig for F-Droid build
+
 ## v4.6.1 — 2027-01-01 (versionCode 70)
 
 TVSRide is now GPL-3.0-or-later and prepared for official F-Droid publication.
