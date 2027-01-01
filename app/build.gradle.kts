@@ -72,6 +72,12 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // No AGP dependency-metadata signing block: F-Droid's
+            // reproducible-build check rejects it in the upstream APK.
+            dependenciesInfo {
+                includeInApk = false
+                includeInBundle = false
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
