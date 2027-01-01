@@ -25,6 +25,13 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.6.1 — 2027-01-01 (versionCode 70)
+
+TVSRide is now GPL-3.0-or-later and prepared for official F-Droid publication.
+
+- Changed: **licence:** relicensed from CC BY-NC 4.0 to GPL-3.0-or-later (earlier releases remain CC BY-NC 4.0; protocol prose in `docs/` reused from JupiterRideCompanion stays CC BY-NC 4.0 with attribution).
+- Internal: F-Droid fastlane listing metadata and fdroiddata recipe draft added. No behavior changes.
+
 ## v4.6.0 — 2026-12-31 (versionCode 69)
 
 Two new vehicles: TVS iQube and Ronin 225 (U368), plus APK previews now show the launcher logo.
