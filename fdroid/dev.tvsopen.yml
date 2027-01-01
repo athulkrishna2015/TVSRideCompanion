@@ -1,6 +1,5 @@
 # Draft fdroiddata metadata for TVSRide — submitted as
 # https://gitlab.com/fdroid/fdroiddata/-/merge_requests/65289
-# Listing text/screenshots: fastlane/metadata/android/en-US/
 AntiFeatures:
   NonFreeNet:
     en-US: Optional in-app navigation uses OpenStreetMap tiles, Nominatim search and
@@ -18,17 +17,19 @@ AutoName: TVSRide
 
 RepoType: git
 Repo: https://github.com/athulkrishna2015/TVSRideCompanion.git
-Binaries:
+Binaries: 
   https://github.com/athulkrishna2015/TVSRideCompanion/releases/download/v%v/TVSRide-v%v.apk
 
 Builds:
-  - versionName: 4.6.2
-    versionCode: 71
-    commit: dfdd403666f5b80a062ccd50685e472349941e59
+  - versionName: 4.6.3
+    versionCode: 72
+    commit: 2a5cf34a6d6f1c9602af444def9833d211749566
     subdir: app
     gradle:
       - yes
     prebuild: sed -i -e 's/isEnable = true/isEnable = false/' build.gradle.kts
+
+AllowedAPKSigningKeys: 089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030
 
 MaintainerNotes: |-
   Release builds produce per-ABI splits plus a universal APK
@@ -38,13 +39,11 @@ MaintainerNotes: |-
   is GPL-3.0-or-later from v4.6.1 (earlier releases CC BY-NC 4.0); protocol
   prose in docs/ reused from overclock98/JupiterRideCompanion remains
   CC BY-NC 4.0 with attribution and is not part of the app. Bundled Figtree
-  font is OFL-1.1. Builds are reproducible: 4.6.2 was verified
+  font is OFL-1.1. Builds are reproducible and verified
   byte-identical to the upstream signed APK, so F-Droid publishes the
   developer-signed APK from Binaries after verification.
 
-AllowedAPKSigningKeys: 089a702ffddf65e89aa9c29b2b289e896bf54b55b4e652977368988bfb687030
-
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 4.6.2
-CurrentVersionCode: 71
+CurrentVersion: 4.6.3
+CurrentVersionCode: 72
