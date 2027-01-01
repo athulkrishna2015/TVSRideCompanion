@@ -1,12 +1,9 @@
-# Draft fdroiddata metadata for TVSRide — DO NOT SUBMIT YET.
-# Blocked on relicensing CC BY-NC 4.0 -> GPL-3.0-or-later, pending
-# contributor consent: https://github.com/athulkrishna2015/TVSRideCompanion/issues/51
+# Draft fdroiddata metadata for TVSRide.
 # Listing text/screenshots: fastlane/metadata/android/en-US/
 AntiFeatures:
   NonFreeNet:
-    en-US: Optional in-app navigation uses OpenStreetMap tiles, Nominatim
-      search and OSRM routing; the support screen loads Ko-fi's widget.
-
+    en-US: Optional in-app navigation uses OpenStreetMap tiles, Nominatim search
+      and OSRM routing; the support screen loads Ko-fi's widget.
 Categories:
   - Navigation
   - Connectivity
@@ -18,26 +15,29 @@ Changelog: https://github.com/athulkrishna2015/TVSRideCompanion/blob/master/CHAN
 
 AutoName: TVSRide
 
-
 RepoType: git
 Repo: https://github.com/athulkrishna2015/TVSRideCompanion.git
 
 Builds:
-  - versionName: 4.6.0
-    versionCode: 69
-    commit: v4.6.0
+  - versionName: 4.6.1
+    versionCode: 70
+    commit: v4.6.1
     gradle:
       - yes
-    output: app/build/outputs/apk/release/TVSRide-v4.6.0-dev.apk
+    output: app/build/outputs/apk/release/TVSRide-v4.6.1-dev.apk
 
 MaintainerNotes: |-
   Release builds produce per-ABI splits plus a universal APK
   (TVSRide-v<version>.apk); publish the universal one. No TVS account or
   telemetry; BLE protocol is implemented directly. Caller ID/SMS mirroring
-  uses optional contacts/call-log permissions, off unless granted.
+  uses optional contacts/call-log permissions, off unless granted. The app
+  is GPL-3.0-or-later from v4.6.1 (earlier releases CC BY-NC 4.0); protocol
+  prose in docs/ reused from overclock98/JupiterRideCompanion remains
+  CC BY-NC 4.0 with attribution and is not part of the app. Bundled Figtree
+  font is OFL-1.1.
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 4.6.0
-CurrentVersionCode: 69
+CurrentVersion: 4.6.1
+CurrentVersionCode: 70
 

@@ -8,7 +8,7 @@ already use**, with **no TVS account, no TVS servers, and no telemetry upload**.
 [![Latest release](https://img.shields.io/github/v/release/athulkrishna2015/TVSRideCompanion)](https://github.com/athulkrishna2015/TVSRideCompanion/releases/latest)
 [![CI](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml/badge.svg)](https://github.com/athulkrishna2015/TVSRideCompanion/actions/workflows/android.yml)
 ![Android 8.0+ (API 26+)](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84)
-[![Licence](https://img.shields.io/badge/licence-non--commercial-lightgrey)](LICENSE)
+[![Licence: GPL-3.0](https://img.shields.io/badge/Licence-GPL--3.0-blue.svg)](LICENSE)
 
 ```
 Google Maps / MapMyIndia / Organic Maps / Waze
@@ -457,9 +457,12 @@ What each contributed:
 
 ## Licence
 
-Non-commercial. See [LICENSE](LICENSE). The bundled Figtree font is separate,
-under the [SIL Open Font License 1.1](app/src/main/assets/licenses/Figtree-OFL.txt).
+The TVSRide app is free software licensed under the
+[GNU General Public License v3.0 or later](LICENSE) (GPL-3.0-or-later) from
+v4.6.1 onward; earlier releases remain under CC BY-NC 4.0. The bundled
+Figtree font is separate, under the
+[SIL Open Font License 1.1](app/src/main/assets/licenses/Figtree-OFL.txt).
 
 The protocol documentation in `docs/` reuses prose and the maneuver byte table
 from `overclock98/JupiterRideCompanion` (CC BY-NC 4.0) under attribution, on
-the same non-commercial terms.
+the same non-commercial terms; that documentation is not part of the app.
